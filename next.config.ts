@@ -49,6 +49,7 @@ const nextConfig: NextConfig = {
     "/*": ["./data/repertory/**/*"],
   },
   images: {
+    unoptimized: true,
     remotePatterns: [
       {
         protocol: "https",
