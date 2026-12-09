@@ -1,8 +1,13 @@
 import type { Metadata } from "next";
+import { JsonLd, DR_POOJA_SCHEMA } from "@/components/JsonLd";
 
 export const metadata: Metadata = {
-  title: "Dr. Pooja Jethwani | Homeopathic Physician & Consultant",
-  description: "Learn about Dr. Pooja Jethwani (BHMS, PGDEMS), specializing in compassionate homeopathic care for hormonal imbalances, pediatric health, skin concerns, and chronic conditions at Homeo Healthcare.",
+  title: "Dr. Pooja Jethwani (BHMS) — Women & Child Homeopath",
+  description:
+    "Learn about Dr. Pooja Jethwani (BHMS, PGDEMS), specializing in homeopathic care for hormonal imbalances, PCOS, pediatric health, and skin concerns.",
+  alternates: {
+    canonical: "https://homeo.healthcare/dr-pooja-jethwani",
+  },
 };
 
 export default function DrPoojaJethwaniLayout({
@@ -10,5 +15,10 @@ export default function DrPoojaJethwaniLayout({
 }: {
   children: React.ReactNode;
 }) {
-  return <>{children}</>;
+  return (
+    <>
+      <JsonLd data={DR_POOJA_SCHEMA} />
+      {children}
+    </>
+  );
 }

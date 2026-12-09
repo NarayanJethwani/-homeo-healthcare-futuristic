@@ -306,7 +306,7 @@ export default function DoctorProfilePage() {
           <div className="flex gap-4">
             <Magnetic>
               <button
-                onClick={() => router.push("/contact-us")}
+                onClick={() => router.push("/contact")}
                 className="glass-panel border-slate-200 hover:border-slate-800 text-[#1A2421] bg-white/50 px-6 py-3.5 rounded-full text-xs font-bold uppercase tracking-wider cursor-pointer flex items-center gap-1.5"
               >
                 View Map & Directions <MapPin className="w-4 h-4" />

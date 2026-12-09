@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Specialties & Clinical Conditions | Homeo Healthcare",
-  description: "Explore clinical pathways, root-cause mapping, and recovery timelines for respiratory, skin, autoimmune, and endocrine conditions.",
+  title: "Homeopathy for Skin, Gut & Thyroid | Homeo Healthcare",
+  description: "Explore clinical pathways, root-cause mapping, and recovery timelines for skin, digestive, respiratory, autoimmune, and thyroid conditions.",
+  alternates: {
+    canonical: "https://homeo.healthcare/services",
+  },
 };
 
 export default function ServicesLayout({

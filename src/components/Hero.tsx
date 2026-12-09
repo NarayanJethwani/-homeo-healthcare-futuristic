@@ -153,10 +153,35 @@ export default function Hero() {
           {/* Subheading */}
           <motion.p
             variants={itemVariants}
-            className="text-lg md:text-xl text-slate-700 font-semibold tracking-wide max-w-xl mb-10 leading-relaxed"
+            className="text-lg md:text-xl text-slate-700 font-semibold tracking-wide max-w-xl mb-5 leading-relaxed"
           >
             Structured assessment, realistic expectations and compassionate follow-up—online or in person.
           </motion.p>
+
+          {/* Condition Focus Strip */}
+          <motion.div
+            variants={itemVariants}
+            className="flex flex-wrap items-center gap-2 mb-9 text-xs font-semibold text-slate-600"
+          >
+            {[
+              { label: "Chronic skin conditions", href: "/services" },
+              { label: "Thyroid & hormones", href: "/services" },
+              { label: "Digestive health", href: "/services" },
+              { label: "Joint & neuro care", href: "/services" },
+            ].map((item, idx, arr) => (
+              <span key={item.label} className="inline-flex items-center gap-2">
+                <Link
+                  href={item.href}
+                  className="hover:text-mint-dark underline decoration-mint/40 underline-offset-4 transition-colors"
+                >
+                  {item.label}
+                </Link>
+                {idx < arr.length - 1 && (
+                  <span aria-hidden="true" className="text-mint/60">·</span>
+                )}
+              </span>
+            ))}
+          </motion.div>
 
           {/* CTA Buttons */}
           <motion.div variants={itemVariants} className="flex flex-wrap items-center gap-5">

@@ -1,4 +1,5 @@
 import { KnowledgeEntity } from "../../types";
+import { ADDITIONAL_CASE_STUDIES } from "./additionalCases";
 
 export const CaseStudyEczemaEntity: KnowledgeEntity = {
   id: "CAS-eczema-001",
@@ -37,8 +38,8 @@ export const CaseStudyEczemaEntity: KnowledgeEntity = {
       hi: "लक्षणों के आधार पर सल्फर का चयन किया गया."
     },
     prescriptionAndFollowUp: {
-      en: "Sulphur 200C single dose, followed by placebo. Over 12 weeks, eruptions subsided completely without suppressive topical steroids. Skin barrier restored.",
-      hi: "सल्फर २००C की एक खुराक दी गई. १२ सप्ताह में चकत्ते पूरी तरह साफ हो गए."
+      en: "Sulphur 200C single dose, followed by placebo. Over 12 weeks, the patient reported progressive reduction in itching and visible flare-ups without suppressive topical steroids.",
+      hi: "सल्फर २००C की एक खुराक दी गई. १२ सप्ताह में मरीज ने खुजली और चकत्तों में क्रमिक सुधार की रिपोर्ट की."
     },
     references: [
       "CIT-0007",
@@ -51,8 +52,8 @@ export const CaseStudyEczemaEntity: KnowledgeEntity = {
         answer: "Sulphur was chosen based on the characteristic modalities: intense itching aggravated by warmth and bathing, burning of soles, and thermal heat sensitivity."
       },
       {
-        question: "How long did the skin barrier recovery take?",
-        answer: "Complete clearance of eruptions and skin barrier restoration were achieved progressively over 12 weeks with a single dose of Sulphur 200C."
+        question: "How long did the skin recovery take?",
+        answer: "Patient-reported improvement in itching and visible flare-ups was observed progressively over 12 weeks following a single dose of Sulphur 200C."
       }
     ]
   },
@@ -76,5 +77,6 @@ export const CaseStudyEczemaEntity: KnowledgeEntity = {
 };
 
 export const CASE_STUDIES = [
-  CaseStudyEczemaEntity
+  CaseStudyEczemaEntity,
+  ...ADDITIONAL_CASE_STUDIES,
 ];

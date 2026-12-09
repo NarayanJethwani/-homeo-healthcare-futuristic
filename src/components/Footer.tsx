@@ -36,8 +36,11 @@ export default function Footer() {
     resources: [
       { name: "Clinical Blog", href: "/blogs" },
       { name: "Science & Evidence", href: "/evidence-based-homeopathy" },
-      { name: "OPD Locations", href: "/contact-us" },
+      { name: "Patient Stories", href: "/#patient-stories" },
+      { name: "OPD Locations", href: "/contact" },
       { name: "Schedule Consultation", href: "/#booking" },
+      { name: "हिन्दी (Hindi)", href: "/hi" },
+      { name: "मराठी (Marathi)", href: "/mr" },
     ],
     legal: [
       { name: "Privacy Policy", href: "/privacy-policy" },

@@ -1,8 +1,13 @@
 import type { Metadata } from "next";
+import { JsonLd, DR_NARAYAN_SCHEMA } from "@/components/JsonLd";
 
 export const metadata: Metadata = {
-  title: "Dr. Narayan Jethwani | Leading Consultant Homeopath",
-  description: "Learn about Dr. Narayan Jethwani's 30+ years of clinical experience, credentials, achievements, and dedication to constitutional homeopathic medicine.",
+  title: "Dr. Narayan Jethwani (MD Hom) — Pune & Online Homeopath",
+  description:
+    "Learn about Dr. Narayan Jethwani's 20+ years of clinical experience, credentials, and dedication to evidence-based constitutional homeopathic medicine.",
+  alternates: {
+    canonical: "https://homeo.healthcare/dr-narayan-jethwani",
+  },
 };
 
 export default function DrNarayanJethwaniLayout({
@@ -10,5 +15,10 @@ export default function DrNarayanJethwaniLayout({
 }: {
   children: React.ReactNode;
 }) {
-  return <>{children}</>;
+  return (
+    <>
+      <JsonLd data={DR_NARAYAN_SCHEMA} />
+      {children}
+    </>
+  );
 }

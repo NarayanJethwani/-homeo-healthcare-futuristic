@@ -17,6 +17,7 @@ export default function BookingSection() {
     symptoms: "",
     date: "",
     slot: "",
+    consultationMode: "Online Video Consultation",
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submissionError, setSubmissionError] = useState("");
@@ -58,13 +59,62 @@ export default function BookingSection() {
     "Other",
   ];
 
-  const slots = [
+  const allSlots = [
     "09:00 AM", "09:30 AM", "10:00 AM", "10:30 AM", "11:00 AM", "11:30 AM",
     "12:00 PM", "12:30 PM", "01:00 PM", "01:30 PM", "02:00 PM", "02:30 PM",
     "03:00 PM", "03:30 PM", "04:00 PM", "04:30 PM", "05:00 PM", "05:30 PM",
     "06:00 PM", "06:30 PM", "07:00 PM", "07:30 PM", "08:00 PM", "08:30 PM",
     "09:00 PM"
   ];
+
+  const slotToMinutes = (s: string) => {
+    const [time, mer] = s.split(" ");
+    const [hStr, mStr] = time.split(":");
+    let h = parseInt(hStr, 10);
+    const m = parseInt(mStr, 10);
+    if (mer === "PM" && h !== 12) h += 12;
+    if (mer === "AM" && h === 12) h = 0;
+    return h * 60 + m;
+  };
+
+  const todayIso = new Date().toISOString().split("T")[0];
+  const quickDates = [0, 1, 2].map((offset) => {
+    const d = new Date();
+    d.setDate(d.getDate() + offset);
+    return {
+      label: offset === 0 ? "Today" : offset === 1 ? "Tomorrow" : d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" }),
+      iso: d.toISOString().split("T")[0],
+    };
+  });
+
+  const getAvailableSlots = (dateStr: string, mode: string) => {
+    if (!dateStr) return allSlots;
+    const day = new Date(`${dateStr}T12:00:00`).getDay(); // 0 = Sun
+    let windows: [number, number][] = [];
+
+    if (mode === "Baner — Seema Park OPD") {
+      windows = day === 0 ? [] : [[11 * 60, 14 * 60], [18 * 60, 21 * 60]];
+    } else if (mode === "Baner — Pyramid Axis OPD") {
+      if (day === 0) windows = [[12 * 60, 14 * 60]];
+      else if (day === 4) windows = [[9 * 60, 12 * 60], [17 * 60, 19 * 60]];
+      else windows = [[9 * 60, 14 * 60], [17 * 60, 21 * 60]];
+    } else {
+      // Online Video Consultation
+      windows = day === 0 ? [[11 * 60, 14 * 60]] : [[9 * 60, 20 * 60 + 30]];
+    }
+
+    const now = new Date();
+    const isToday = dateStr === todayIso;
+    const minMinutes = isToday ? now.getHours() * 60 + now.getMinutes() + 30 : 0;
+
+    return allSlots.filter((s) => {
+      const mins = slotToMinutes(s);
+      if (mins < minMinutes) return false;
+      return windows.some(([start, end]) => mins >= start && mins <= end);
+    });
+  };
+
+  const availableSlots = getAvailableSlots(formData.date, formData.consultationMode);
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
@@ -104,9 +154,9 @@ export default function BookingSection() {
           gender: formData.gender,
           category: formData.category,
           complaint: formData.symptoms,
-          careLevel: "Consultation request — physician review pending",
+          careLevel: `${formData.consultationMode} — physician review pending`,
           conditionsCount: 1,
-          durationText: `Consultation on ${formData.date} at ${formData.slot}`,
+          durationText: `${formData.consultationMode} on ${formData.date} at ${formData.slot}`,
           date: formData.date,
           slot: formData.slot,
           status: "pending_plan"
@@ -460,17 +510,75 @@ Please let me know whether this date and time are available.`;
                     </div>
                   </div>
                   
+                  {/* Consultation Mode / Clinic Selector */}
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
+                      Consultation Mode / Clinic
+                    </label>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      {[
+                        "Online Video Consultation",
+                        "Baner — Pyramid Axis OPD",
+                        "Baner — Seema Park OPD",
+                      ].map((mode) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          onClick={() =>
+                            setFormData((prev) => ({
+                              ...prev,
+                              consultationMode: mode,
+                              slot: "",
+                            }))
+                          }
+                          className={`py-2.5 px-3.5 rounded-xl text-xs font-bold border text-left transition-all cursor-pointer ${
+                            formData.consultationMode === mode
+                              ? "bg-mint text-white border-mint shadow-sm"
+                              : "bg-white/40 border-slate-200 text-slate-700 hover:border-mint/40"
+                          }`}
+                        >
+                          {mode}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                     {/* Datepicker */}
-                    <div className="relative group">
+                    <div className="relative group space-y-3">
                       <label htmlFor="booking-date" className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Preferred Date</label>
+                      <div className="flex flex-wrap gap-2">
+                        {quickDates.map((qd) => (
+                          <button
+                            key={qd.iso}
+                            type="button"
+                            onClick={() =>
+                              setFormData((prev) => ({ ...prev, date: qd.iso, slot: "" }))
+                            }
+                            className={`px-3 py-1.5 rounded-full text-[11px] font-bold border transition-colors cursor-pointer ${
+                              formData.date === qd.iso
+                                ? "bg-mint text-white border-mint"
+                                : "bg-white/50 border-slate-200 text-slate-700 hover:border-mint/40"
+                            }`}
+                          >
+                            {qd.label}
+                          </button>
+                        ))}
+                      </div>
                       <div className="relative">
                         <input
                           type="date"
                           id="booking-date"
                           name="date"
+                          min={todayIso}
                           value={formData.date}
-                          onChange={handleInputChange}
+                          onChange={(e) =>
+                            setFormData((prev) => ({
+                              ...prev,
+                              date: e.target.value,
+                              slot: "",
+                            }))
+                          }
                           className="w-full pl-11 pr-4 py-3.5 rounded-2xl border border-slate-200 focus:border-mint focus:ring-1 focus:ring-mint outline-none bg-white/40 backdrop-blur-sm transition-all duration-300 font-semibold text-sm text-[#1A2421] h-[50px] inline-flex items-center"
                           required
                         />
@@ -480,25 +588,33 @@ Please let me know whether this date and time are available.`;
  
                     {/* Time Slot Picker */}
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Preferred Time</label>
-                      <div data-lenis-prevent className="grid grid-cols-2 sm:grid-cols-3 gap-3 max-h-[220px] overflow-y-auto pr-1">
-                        {slots.map((s) => (
-                          <button
-                            key={s}
-                            type="button"
-                            onClick={() => selectSlot(s)}
-                            aria-pressed={formData.slot === s}
-                            className={`py-3 px-4 rounded-xl text-xs font-bold border transition-all duration-300 flex items-center justify-center gap-1.5 ${
-                              formData.slot === s
-                                ? "bg-mint text-white border-mint shadow-md"
-                               : "bg-white/40 border-slate-200 text-slate-700 hover:border-mint/30"
-                            }`}
-                          >
-                            <Clock className="w-3.5 h-3.5" />
-                            {s}
-                          </button>
-                        ))}
-                      </div>
+                      <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
+                        Available OPD Slots ({availableSlots.length})
+                      </label>
+                      {availableSlots.length === 0 ? (
+                        <div className="p-4 rounded-2xl border border-amber-200 bg-amber-50/70 text-xs text-amber-900 font-medium">
+                          No OPD slots remain for this date at {formData.consultationMode}. Please choose another date or switch to Online Video Consultation.
+                        </div>
+                      ) : (
+                        <div data-lenis-prevent className="grid grid-cols-2 sm:grid-cols-3 gap-3 max-h-[220px] overflow-y-auto pr-1">
+                          {availableSlots.map((s) => (
+                            <button
+                              key={s}
+                              type="button"
+                              onClick={() => selectSlot(s)}
+                              aria-pressed={formData.slot === s}
+                              className={`py-3 px-4 rounded-xl text-xs font-bold border transition-all duration-300 flex items-center justify-center gap-1.5 cursor-pointer ${
+                                formData.slot === s
+                                  ? "bg-mint text-white border-mint shadow-md"
+                                  : "bg-white/40 border-slate-200 text-slate-700 hover:border-mint/30"
+                              }`}
+                            >
+                              <Clock className="w-3.5 h-3.5" />
+                              {s}
+                            </button>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -598,6 +714,7 @@ Please let me know whether this date and time are available.`;
                             symptoms: "",
                             date: "",
                             slot: "",
+                            consultationMode: "Online Video Consultation",
                           });
                         }}
                         className="px-6 py-3 rounded-full border border-slate-300 hover:border-slate-800 text-slate-800 text-xs font-bold uppercase tracking-wider transition-all duration-500 cursor-pointer"

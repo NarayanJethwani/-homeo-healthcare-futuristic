@@ -232,7 +232,7 @@ export const StoreClinicalCareView: React.FC = () => {
                 { title: "Clinic support", text: "Brief clarification of existing instructions during clinic hours. Additional concerns or consultations are assessed separately." },
                 { title: "Medicine delivery", text: "Routine prescribed medicines are included. Delivery availability and any courier charges are confirmed before payment." },
               ].map(item => <div key={item.title} className="rounded-2xl border border-slate-200 bg-white p-5"><h3 className="text-base font-bold text-[#1A2421]">{item.title}</h3><p className="mt-2 text-sm leading-relaxed text-slate-600">{item.text}</p></div>)}
-              <Link href="/contact-us" className="text-sm font-bold text-mint underline underline-offset-4 md:col-span-3">View clinic locations, hours and appointment options →</Link>
+              <Link href="/contact" className="text-sm font-bold text-mint underline underline-offset-4 md:col-span-3">View clinic locations, hours and appointment options →</Link>
             </section>
             <IncludedServicesList />
             <ClinicalCareFAQ />

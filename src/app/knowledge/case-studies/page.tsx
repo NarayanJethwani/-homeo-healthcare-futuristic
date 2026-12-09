@@ -35,6 +35,10 @@ export default function CaseStudiesListPage() {
     >
       <ReviewedBy reviewer={reviewer} reviewedDate="2026-06-30T12:00:00Z" />
 
+      <div className="mt-6 p-4 rounded-2xl border border-amber-500/20 bg-amber-500/5 text-xs text-neutral-700 dark:text-neutral-300 leading-relaxed">
+        <strong className="text-amber-700 dark:text-amber-400">Clinical Documentation Notice:</strong> All case summaries below are de-identified observational records reflecting patient-reported, time-bound responses under individualized physician care. They are provided for educational transparency and do not constitute a guarantee of cure or a substitute for in-person medical evaluation.
+      </div>
+
       <div className="mt-8 space-y-6">
         {publishedCases.map(report => {
           const title = typeof report.title === "string" ? report.title : (report.title?.en || "");

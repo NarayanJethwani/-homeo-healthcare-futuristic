@@ -5,6 +5,7 @@ import KnowledgePageLayout from "@/features/knowledge/components/KnowledgePageLa
 import FAQBlock from "@/features/knowledge/components/FAQBlock";
 import MedicalDisclaimer from "@/features/knowledge/components/MedicalDisclaimer";
 import ReviewedBy from "@/features/knowledge/components/ReviewedBy";
+import { JsonLd } from "@/components/JsonLd";
 import { loadActiveControlledPublicationOverride } from "@/features/knowledge/governance/activeControlledPublication";
 import { evaluatePublicationEligibility } from "@/features/knowledge/governance/publicationGuard";
 
@@ -38,6 +39,22 @@ export default async function FaqsPage() {
     return eligibility.publicationStatus === "published";
   }).flatMap((entity) => entity.content.faqsList || []);
 
+  const faqSchema =
+    allFaqItems.length > 0
+      ? {
+          "@context": "https://schema.org",
+          "@type": "FAQPage",
+          mainEntity: allFaqItems.map((item) => ({
+            "@type": "Question",
+            name: item.question,
+            acceptedAnswer: {
+              "@type": "Answer",
+              text: item.answer,
+            },
+          })),
+        }
+      : null;
+
   return (
     <KnowledgePageLayout
       title="Clinical FAQs"
@@ -45,6 +62,7 @@ export default async function FaqsPage() {
       backLink="/knowledge"
       backText="Back to Knowledge Hub"
     >
+      {faqSchema && <JsonLd data={faqSchema} />}
       <ReviewedBy reviewer={reviewer} reviewedDate="2026-06-30T12:00:00Z" />
 
       <div className="mt-8">

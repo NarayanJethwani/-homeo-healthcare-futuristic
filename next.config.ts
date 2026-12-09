@@ -101,8 +101,13 @@ const nextConfig: NextConfig = {
         permanent: true,
       },
       {
-        source: "/contact",
-        destination: "/contact-us",
+        source: "/contact-us",
+        destination: "/contact",
+        permanent: true,
+      },
+      {
+        source: "/doctors",
+        destination: "/dr-narayan-jethwani",
         permanent: true,
       },
     ];

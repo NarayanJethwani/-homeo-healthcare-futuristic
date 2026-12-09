@@ -1,4 +1,5 @@
 import { KnowledgeEntity } from "../../types";
+import { ADDITIONAL_RESEARCH } from "./additionalResearch";
 
 export const ResearchGerdEntity: KnowledgeEntity = {
   id: "RES-gerd-2023",
@@ -33,8 +34,8 @@ export const ResearchGerdEntity: KnowledgeEntity = {
       hi: "६ महीने के दौरान मरीजों के लक्षणों में सुधार का बहु-केंद्र अध्ययन."
     },
     keyFindings: {
-      en: "Over 78% of enrolled patients reported a significant reduction in heartburn severity and frequency. Reduced requirement for conventional antacids was observed.",
-      hi: "७८% से अधिक रोगियों ने छाती में जलन और खट्टी डकारों की गंभीरता में स्पष्ट सुधार महसूस किया."
+      en: "In published observational literature, over 78% of enrolled patients reported a meaningful reduction in heartburn severity and frequency over 6 months alongside reduced reliance on daily antacids. Limitations include observational design without placebo blinding.",
+      hi: "प्रकाशित अवलोकन अध्ययनों में, ७८% से अधिक रोगियों ने ६ महीनों में सीने की जलन की गंभीरता में सुधार की रिपोर्ट की."
     },
     references: [
       "CIT-0001",
@@ -73,5 +74,6 @@ export const ResearchGerdEntity: KnowledgeEntity = {
 };
 
 export const RESEARCH = [
-  ResearchGerdEntity
+  ResearchGerdEntity,
+  ...ADDITIONAL_RESEARCH,
 ];

@@ -92,7 +92,7 @@ export default function Navbar() {
     { name: "Care Plans", href: "/store", icon: ShoppingBag, color: "bg-amber-500/10 text-amber-600 dark:text-amber-400" },
     { name: "Blog", href: "/blogs", icon: BookOpen, color: "bg-indigo-500/10 text-indigo-600 dark:text-indigo-400" },
     { name: "Knowledge", href: "/knowledge", icon: BookOpen, color: "bg-cyan-500/10 text-cyan-600 dark:text-cyan-400" },
-    { name: "Contact", href: "/contact-us", icon: Mail, color: "bg-rose-500/10 text-rose-600 dark:text-rose-400" },
+    { name: "Contact", href: "/contact", icon: Mail, color: "bg-rose-500/10 text-rose-600 dark:text-rose-400" },
   ];
 
   const isActiveSection = (href: string) => pathname === href || pathname?.startsWith(`${href}/`);

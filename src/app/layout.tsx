@@ -6,6 +6,7 @@ import Footer from "@/components/Footer";
 import ScrollProvider from "@/components/ScrollProvider";
 import WhatsAppButton from "@/components/WhatsAppButton";
 import LucyButton from "@/components/LucyButton";
+import StickyMobileCTA from "@/components/StickyMobileCTA";
 import "./globals.css";
 
 const plusJakartaSans = localFont({
@@ -30,8 +31,11 @@ const playfairDisplay = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "Homeo Healthcare | Advanced Homeopathic Care for Modern Life",
-  description: "Physician-led individualized homeopathic care with transparent care pathways, structured follow-up and in-person or online consultations with Dr. Narayan Jethwani.",
+  title: "Dr. Narayan Jethwani — Pune & Online Homeopathy Care",
+  description: "Physician-led individualized homeopathic care in Baner, Pune & online. Transparent care pathways, structured follow-up and evidence-based consultations.",
+  alternates: {
+    canonical: "https://homeo.healthcare",
+  },
   manifest: "/manifest.json",
   keywords: [
     "Homeopathy",
@@ -147,6 +151,9 @@ export default async function RootLayout({
 
             {/* Floating Lucy Assistant Action */}
             {!isPortal && <LucyButton />}
+
+            {/* Sticky Mobile Consultation Bar */}
+            {!isPortal && <StickyMobileCTA />}
           </div>
         </ScrollProvider>
       </body>

@@ -150,7 +150,7 @@ export default function PrivacyPolicyPage() {
                     Last Updated: May 2026
                   </p>
                   <p className="text-sm text-slate-700 font-semibold leading-relaxed mb-6">
-                    We hold the confidentiality of your medical history and health data with the utmost seriousness. In alignment with global medical ethics and digital personal data protection protocols (DPDP / DISHA regulations), this policy describes how we collect, store, and protect your information.
+                    We hold the confidentiality of your medical history and health data with the utmost seriousness. In alignment with global medical ethics and India&apos;s Digital Personal Data Protection (DPDP) Act, 2023, this policy describes how we collect, store, and protect your information.
                   </p>
                 </div>
 
