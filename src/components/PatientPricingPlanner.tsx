@@ -319,24 +319,14 @@ export default function PatientPricingPlanner({
           <div className="space-y-3">
             <h3 className="text-xs font-black uppercase tracking-wider text-[#1A2421]">Optional clinical support</h3>
             {pathway === "mild" && (
-              <>
-                <label className="pricing-option flex items-start gap-3 rounded-2xl border border-slate-200 bg-white/65 p-4 cursor-pointer">
-                  <input type="checkbox" checked={additionalAcuteEpisode} onChange={(event) => setAdditionalAcuteEpisode(event.target.checked)} className="mt-1 accent-teal-600" />
-                  <span className="flex-1">
-                    <span className="block text-sm font-bold text-[#1A2421]">Additional unrelated acute episode</span>
-                    <span className="block text-xs font-semibold text-slate-500 mt-1">A separate acute assessment during the selected care period.</span>
-                  </span>
-                  <span className="text-sm font-black text-[#1A2421]">+₹1,000</span>
-                </label>
-                <label className="pricing-option flex items-start gap-3 rounded-2xl border border-slate-200 bg-white/65 p-4 cursor-pointer">
-                  <input type="checkbox" checked={priorityAcuteSupport} onChange={(event) => setPriorityAcuteSupport(event.target.checked)} className="mt-1 accent-teal-600" />
-                  <span className="flex-1">
-                    <span className="block text-sm font-bold text-[#1A2421]">Priority Acute Support</span>
-                    <span className="block text-xs font-semibold text-slate-500 mt-1">Priority access and closer short-term monitoring. Not emergency care.</span>
-                  </span>
-                  <span className="text-sm font-black text-[#1A2421]">+₹5,000/week</span>
-                </label>
-              </>
+              <label className="pricing-option flex items-start gap-3 rounded-2xl border border-slate-200 bg-white/65 p-4 cursor-pointer">
+                <input type="checkbox" checked={additionalAcuteEpisode} onChange={(event) => setAdditionalAcuteEpisode(event.target.checked)} className="mt-1 accent-teal-600" />
+                <span className="flex-1">
+                  <span className="block text-sm font-bold text-[#1A2421]">Additional mild acute concern</span>
+                  <span className="block text-xs font-semibold text-slate-500 mt-1">An additional mild acute concern during the selected care period.</span>
+                </span>
+                <span className="text-sm font-black text-[#1A2421]">+₹500</span>
+              </label>
             )}
             <div className="pricing-option flex items-start gap-3 rounded-2xl border border-slate-200 bg-white/65 p-4">
               <ClipboardList className="mt-0.5 h-4 w-4 shrink-0 text-mint-dark" aria-hidden="true" />
@@ -436,12 +426,14 @@ export default function PatientPricingPlanner({
         <div className="pricing-panel rounded-3xl border border-slate-200 bg-white/60 p-6 md:p-7">
           <h2 className="font-serif text-2xl font-semibold text-[#1A2421]">Possible additional fees</h2>
           <dl className="mt-5 space-y-3 text-sm">
-            <div className="flex justify-between gap-5"><dt className="font-semibold text-slate-600">Case-Specific Clinical Support</dt><dd className="font-black text-[#1A2421] text-right">quoted after assessment</dd></div>
-            <div className="flex justify-between gap-5"><dt className="font-semibold text-slate-600">Priority Acute Support, when assigned</dt><dd className="font-black text-[#1A2421] whitespace-nowrap">+₹5,000/week</dd></div>
+            <div className="flex justify-between gap-5"><dt className="font-semibold text-slate-600">Add-on mild concern (Acute Care)</dt><dd className="font-black text-[#1A2421] whitespace-nowrap">+₹500/week</dd></div>
+            <div className="flex justify-between gap-5"><dt className="font-semibold text-slate-600">Add-on mild concern (Single-System Chronic)</dt><dd className="font-black text-[#1A2421] whitespace-nowrap">+₹1,000/week</dd></div>
+            <div className="flex justify-between gap-5"><dt className="font-semibold text-slate-600">Add-on mild concern (Dual-System Integrated)</dt><dd className="font-black text-[#1A2421] whitespace-nowrap">+₹2,000/week</dd></div>
+            <div className="flex justify-between gap-5"><dt className="font-semibold text-slate-600">Add-on mild concern (Multi-System Complex)</dt><dd className="font-black text-[#1A2421] whitespace-nowrap">+₹3,000/week</dd></div>
             <div className="flex justify-between gap-5"><dt className="font-semibold text-slate-600">Domestic courier</dt><dd className="font-black text-[#1A2421] whitespace-nowrap">₹300</dd></div>
             <div className="flex justify-between gap-5"><dt className="font-semibold text-slate-600">International delivery</dt><dd className="font-black text-[#1A2421] whitespace-nowrap">at dispatch</dd></div>
           </dl>
-          <p className="text-xs font-semibold text-slate-500 leading-relaxed mt-5">Advanced Care does not increase automatically because more symptoms or organ systems are discussed. If the required supervision is substantially more intensive, the physician recommends the Complete program instead.</p>
+          <p className="text-xs font-semibold text-slate-500 leading-relaxed mt-5">1 organ system maps to Single-System Chronic Care, 2 organ systems to Dual-System Integrated Care, and 3+ organ systems to Multi-System Complex Care (where the doctor may add 2–3 mild concerns outside the primary systems if mild attention is required).</p>
         </div>
       </section>
 
@@ -506,7 +498,7 @@ export default function PatientPricingPlanner({
             ["Can the physician recommend a different pathway?", "Yes. The assessment request is not a purchase. Your physician may recommend a simpler or more intensive pathway before any payment."],
             ["Are remedies and delivery included?", "Prescribed standard homeopathic remedies for the agreed care period are included. Domestic courier is ₹300; international delivery is calculated at dispatch."],
             ["Can additional clinical support change my final fee?", "Only when the physician identifies work beyond the confirmed pathway scope. The service and fee are itemized after assessment, and nothing is added without your approval. There is no automatic charge per symptom or organ system."],
-            ["What if I need urgent or emergency treatment?", "Priority Acute Support is not emergency care. For severe, rapidly worsening, or life-threatening symptoms, seek appropriate emergency medical services immediately."],
+            ["What if I need urgent or emergency treatment?", "Our plans are designed for planned, non-emergency care. For severe, rapidly worsening, or life-threatening symptoms, seek appropriate emergency medical services immediately."],
             ["What are the cancellation and refund terms?", "No payment is taken with the assessment request. Any cancellation or refund terms for the confirmed individualized plan are provided in writing before payment."],
           ].map(([question, answer]) => (
             <details key={question} className="group py-4">

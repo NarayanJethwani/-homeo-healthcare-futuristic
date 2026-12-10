@@ -15,48 +15,21 @@ import Image from "next/image";
 import Magnetic from "@/components/Magnetic";
 import Portal from "@/components/Portal";
 import { getTreatmentRecommendation } from "@/lib/treatmentRecommendationEngine";
-import { CARE_LEVELS_DETAILS, surchargesLookup as baseSurchargesLookup } from "@/lib/pricingConfig";
+import { CARE_LEVELS_DETAILS, PUBLIC_CARE_LEVEL_KEYS, surchargesLookup as baseSurchargesLookup } from "@/lib/pricingConfig";
 import { OrganSystemsDirectory } from "@/features/store-clinical-care/components/OrganSystemsDirectory";
-
-const classicCareLevelsDetails = {
-  ...CARE_LEVELS_DETAILS,
-  acute_critical: {
-    ...CARE_LEVELS_DETAILS.acute_critical,
-    title: "Priority Acute Support",
-    weeklyPrice: 5000,
-    monthlyPrice: 20000,
-    badge: "Priority Acute",
-    icon: "🚨",
-    complexityLabel: "Priority",
-    description: "Urgent, high-intensity acute cases requiring daily clinical reviews, frequent remedy titration, and priority physician supervision.",
-    surchargeWeekly: 1250,
-    surchargeMonthly: 5000,
-  },
-  organ: {
-    ...CARE_LEVELS_DETAILS.organ,
-    title: "Advanced Pathological Care",
-    weeklyPrice: 8000,
-    monthlyPrice: 32000,
-    badge: "Organ System Recovery",
-    icon: "🫁",
-    complexityLabel: "High",
-    description: "Advanced recovery protocols for deep-seated pathology, including organ system rebalancing and biomarker reviews.",
-    surchargeWeekly: 2000,
-    surchargeMonthly: 8000,
-  },
-};
+import GeminiStyleCareCards from "@/components/GeminiStyleCareCards";
 
 const surchargesLookup: Record<string, { unitWeekly: number; unitMonthly: number }> = {
   mild: { unitWeekly: 500, unitMonthly: 2000 },
   chronic_focused: { unitWeekly: 1000, unitMonthly: 4000 },
-  moderate: { unitWeekly: 1500, unitMonthly: 6000 },
+  moderate: { unitWeekly: 2000, unitMonthly: 8000 },
   focused: { unitWeekly: 3000, unitMonthly: 12000 },
-  organ: { unitWeekly: 2000, unitMonthly: 8000 },
+  organ: { unitWeekly: 3000, unitMonthly: 12000 },
   comprehensive: { unitWeekly: 3000, unitMonthly: 12000 },
-  acute_critical: { unitWeekly: 1250, unitMonthly: 5000 },
+  acute_critical: { unitWeekly: 500, unitMonthly: 2000 },
 };
 
-const careLevelsDetails = classicCareLevelsDetails;
+const careLevelsDetails = CARE_LEVELS_DETAILS;
 
 interface Package {
   id: string;
@@ -873,6 +846,8 @@ export default function StorePage() {
   const [walkInMedicineAddons, setWalkInMedicineAddons] = useState<{ id: string; type: string; details: string; amount: string }[]>([
     { id: "1", type: "Dilution", details: "", amount: "" }
   ]);
+  const [manualAddonDetails, setManualAddonDetails] = useState("");
+  const [manualAddonAmount, setManualAddonAmount] = useState("");
   
   // Payment fields
   const [paymentMethod, setPaymentMethod] = useState<"upi" | "bank">("upi");
@@ -1473,32 +1448,16 @@ export default function StorePage() {
   const getTriageRecommendation = () => {
     const { symptomsComplexity, conditionsNumber, supervisionNeed } = triageAnswers;
     
-    let recommendedLevel: "mild" | "moderate" | "focused" | "organ" | "comprehensive" | "acute_critical" = "focused";
+    let recommendedLevel: "mild" | "chronic_focused" | "moderate" | "focused" = "chronic_focused";
     
-    if (supervisionNeed === "urgent" || symptomsComplexity === "acute_critical") {
-      recommendedLevel = "acute_critical";
-    } else if (supervisionNeed === "high") {
-      if (symptomsComplexity === "organ" || conditionsNumber >= 3) {
-        recommendedLevel = "comprehensive";
-      } else {
-        recommendedLevel = "organ";
-      }
+    if (conditionsNumber >= 3 || symptomsComplexity === "organ" || symptomsComplexity === "focused" || supervisionNeed === "high") {
+      recommendedLevel = "focused";
+    } else if (conditionsNumber === 2 || symptomsComplexity === "moderate") {
+      recommendedLevel = "moderate";
+    } else if (symptomsComplexity === "mild" && supervisionNeed !== "urgent") {
+      recommendedLevel = "mild";
     } else {
-      if (symptomsComplexity === "mild") {
-        if (conditionsNumber === 1) recommendedLevel = "mild";
-        else if (conditionsNumber === 2) recommendedLevel = "moderate";
-        else recommendedLevel = "focused";
-      } else if (symptomsComplexity === "moderate") {
-        if (conditionsNumber === 1) recommendedLevel = "moderate";
-        else if (conditionsNumber === 2) recommendedLevel = "focused";
-        else recommendedLevel = "organ";
-      } else if (symptomsComplexity === "focused") {
-        if (conditionsNumber === 1) recommendedLevel = "focused";
-        else recommendedLevel = "organ";
-      } else {
-        if (conditionsNumber >= 3) recommendedLevel = "comprehensive";
-        else recommendedLevel = "organ";
-      }
+      recommendedLevel = "chronic_focused";
     }
     
     return {
@@ -1511,33 +1470,19 @@ export default function StorePage() {
   const getTriageExplanation = (
     recommendedLevel: string, 
     conditionsNumber: number, 
-    symptomsComplexity: string, 
-    supervisionNeed: string
+    _symptomsComplexity: string, 
+    _supervisionNeed: string
   ) => {
-    let detail = "";
-    if (recommendedLevel === "acute_critical") {
-      detail = "Your case is an urgent acute case requiring daily clinical monitoring, frequent remedy adjustments, and priority supervision.";
-    } else if (recommendedLevel === "mild") {
-      detail = "You have a single mild, seasonal, or acute condition that can be managed with standard constitutional support and guidelines.";
-    } else if (recommendedLevel === "moderate") {
-      detail = "Your condition is chronic but localized to a single primary issue (such as eczema or IBS), which fits constitutional tracking with bi-weekly coordination.";
-    } else if (recommendedLevel === "focused") {
-      if (symptomsComplexity === "mild" && conditionsNumber >= 3) {
-        detail = "Although your symptoms are mild individually, managing multiple co-existing complaints requires a focused systemic plan to coordinate remedies without interactions.";
-      } else {
-        detail = "Your primary concern involves a deep-seated target system (like bronchial asthma or severe psoriasis), which requires targeted high-potency organ-level care.";
-      }
-    } else if (recommendedLevel === "organ") {
-      if (supervisionNeed === "high") {
-        detail = "Your case requires active review of biomarkers/lab tests and specialized multi-remedy support, putting it in the Advanced Pathological care level.";
-      } else {
-        detail = "You have multiple chronic organ-system issues (or a single very advanced pathology) that require multi-remedy constitutional support.";
-      }
-    } else {
-      detail = "Your case involves multiple complex chronic conditions (3+ co-existing pathologies) and/or requires direct, high-frequency medical supervision by Dr. Jethwani.";
+    if (recommendedLevel === "mild") {
+      return "Your case fits Acute Care (₹2,000/wk) for short-term, non-emergency relief. Additional mild concerns can be added at +₹500/wk per concern.";
     }
-    
-    return detail;
+    if (recommendedLevel === "chronic_focused") {
+      return "Your case focuses on 1 primary organ system under Single-System Chronic Care (₹3,000/wk). Mild secondary concerns outside this system can be added at +₹1,000/wk.";
+    }
+    if (recommendedLevel === "moderate") {
+      return "With 2 interrelated organ systems involved, your case automatically maps to Dual-System Integrated Care (₹6,000/wk). Mild add-on concerns are +₹2,000/wk.";
+    }
+    return `With ${Math.max(conditionsNumber, 3)} organ systems or deep systemic pathology involved, your case automatically maps to Multi-System Complex Care (₹9,000/wk) for complete 3-system care, plus 2–3 doctor-assigned mild add-ons if needed (+₹3,000/wk).`;
   };
 
   const handleApplyTriage = (recCareLevel: keyof typeof careLevelsDetails, recConditionsCount: number) => {
@@ -1833,157 +1778,21 @@ export default function StorePage() {
               transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
               className="space-y-12 mb-16"
             >
-              {/* Section: Clinical Credentials - Why Patients Choose Homeo Healthcare */}
-              <div className="space-y-8 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 p-6 md:p-8 rounded-[32px]">
-                <div className="text-center max-w-3xl mx-auto space-y-3">
-                  <span className="text-xs font-black text-teal-800 dark:text-teal-400 tracking-widest uppercase bg-teal-50 dark:bg-teal-950 border border-teal-200 dark:border-teal-800 px-3.5 py-1 rounded-full">
-                    Clinical Credentials
-                  </span>
-                  <h2 className="font-serif text-3xl md:text-4xl font-bold tracking-tight text-slate-950 dark:text-white">
-                    Why Patients Choose Homeo Healthcare
-                  </h2>
-                  <p className="text-base text-slate-800 dark:text-slate-200 font-medium leading-relaxed">
-                    Experience physician-led, AI-enhanced, individualized homeopathic care designed for long-term health—not one-size-fits-all treatment.
-                  </p>
-                </div>
-
-                {/* 2-Column Responsive Grid */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  {/* Card 1 */}
-                  <div className="border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/80 rounded-2xl py-4 px-5 flex gap-4 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 shadow-sm">
-                    <div className="w-10 h-10 rounded-xl bg-teal-50 dark:bg-teal-950 border border-teal-200 dark:border-teal-800 text-teal-800 dark:text-teal-300 flex items-center justify-center flex-shrink-0">
-                      <Stethoscope className="w-5 h-5" />
-                    </div>
-                    <div className="space-y-1 text-left">
-                      <h3 className="text-sm font-black text-slate-950 dark:text-white">20+ Years of Clinical Experience</h3>
-                      <p className="text-xs text-slate-700 dark:text-slate-300 font-medium leading-relaxed">
-                        Extensive experience managing acute, chronic, and complex conditions with individualized homeopathy.
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Card 2 */}
-                  <div className="border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/80 rounded-2xl py-4 px-5 flex gap-4 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 shadow-sm">
-                    <div className="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 flex items-center justify-center flex-shrink-0">
-                      <Fingerprint className="w-5 h-5" />
-                    </div>
-                    <div className="space-y-1 text-left">
-                      <h3 className="text-sm font-black text-slate-950 dark:text-white">Individualized Constitutional Treatment</h3>
-                      <p className="text-xs text-slate-700 dark:text-slate-300 font-medium leading-relaxed">
-                        Personalized care plans tailored to your unique symptom profile, constitution, and health goals.
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Card 3 */}
-                  <div className="border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/80 rounded-2xl py-4 px-5 flex gap-4 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 shadow-sm">
-                    <div className="w-10 h-10 rounded-xl bg-purple-50 dark:bg-purple-950 border border-purple-200 dark:border-purple-800 text-purple-700 dark:text-purple-300 flex items-center justify-center flex-shrink-0">
-                      <BrainCircuit className="w-5 h-5" />
-                    </div>
-                    <div className="space-y-1 text-left">
-                      <h3 className="text-sm font-black text-slate-950 dark:text-white">Physician-Designed AI Clinical Intelligence</h3>
-                      <p className="text-xs text-slate-700 dark:text-slate-300 font-medium leading-relaxed">
-                        Advanced AI assists analysis and planning while every recommendation remains supervised by a physician.
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Card 4 */}
-                  <div className="border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/80 rounded-2xl py-4 px-5 flex gap-4 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 shadow-sm">
-                    <div className="w-10 h-10 rounded-xl bg-rose-50 dark:bg-rose-950 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 flex items-center justify-center flex-shrink-0">
-                      <Activity className="w-5 h-5" />
-                    </div>
-                    <div className="space-y-1 text-left">
-                      <h3 className="text-sm font-black text-slate-950 dark:text-white">Continuous Treatment Monitoring</h3>
-                      <p className="text-xs text-slate-700 dark:text-slate-300 font-medium leading-relaxed">
-                        Regular reviews ensure medicines and treatment strategies are refined throughout your care.
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Card 5 */}
-                  <div className="border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/80 rounded-2xl py-4 px-5 flex gap-4 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 shadow-sm">
-                    <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-950 border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300 flex items-center justify-center flex-shrink-0">
-                      <CalendarCheck className="w-5 h-5" />
-                    </div>
-                    <div className="space-y-1 text-left">
-                      <h3 className="text-sm font-black text-slate-950 dark:text-white">Regular Physician Follow-ups</h3>
-                      <p className="text-xs text-slate-700 dark:text-slate-300 font-medium leading-relaxed">
-                        Scheduled consultations ensure treatment remains aligned with your clinical progress.
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Card 6 */}
-                  <div className="border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/80 rounded-2xl py-4 px-5 flex gap-4 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 shadow-sm">
-                    <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300 flex items-center justify-center flex-shrink-0">
-                      <Globe className="w-5 h-5" />
-                    </div>
-                    <div className="space-y-1 text-left">
-                      <h3 className="text-sm font-black text-slate-950 dark:text-white">Worldwide Online Care</h3>
-                      <p className="text-xs text-slate-700 dark:text-slate-300 font-medium leading-relaxed">
-                        Secure teleconsultations and medicine delivery support patients in India and worldwide.
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Card 7 */}
-                  <div className="border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/80 rounded-2xl py-4 px-5 flex gap-4 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 shadow-sm">
-                    <div className="w-10 h-10 rounded-xl bg-teal-50 dark:bg-teal-950 border border-teal-200 dark:border-teal-800 text-teal-800 dark:text-teal-300 flex items-center justify-center flex-shrink-0">
-                      <Pill className="w-5 h-5" />
-                    </div>
-                    <div className="space-y-1 text-left">
-                      <h3 className="text-sm font-black text-slate-950 dark:text-white">Personalized Medicine Adjustments</h3>
-                      <p className="text-xs text-slate-700 dark:text-slate-300 font-medium leading-relaxed">
-                        Prescriptions are adjusted whenever clinically appropriate rather than remaining fixed.
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Card 8 */}
-                  <div className="border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/80 rounded-2xl py-4 px-5 flex gap-4 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 shadow-sm">
-                    <div className="w-10 h-10 rounded-xl bg-orange-50 dark:bg-orange-950 border border-orange-200 dark:border-orange-800 text-orange-700 dark:text-orange-300 flex items-center justify-center flex-shrink-0">
-                      <ClipboardList className="w-5 h-5" />
-                    </div>
-                    <div className="space-y-1 text-left">
-                      <h3 className="text-sm font-black text-slate-950 dark:text-white">Transparent Treatment Planning</h3>
-                      <p className="text-xs text-slate-700 dark:text-slate-300 font-medium leading-relaxed">
-                        Understand your care level, treatment duration, follow-up schedule, and investment upfront.
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Bottom Highlight Panel */}
-                <div className="border-2 border-teal-200 dark:border-teal-800 bg-teal-50/60 dark:bg-teal-950/40 rounded-3xl p-6 md:p-8 space-y-4 text-center relative overflow-hidden shadow-sm">
-                  <div className="space-y-2">
-                    <h3 className="text-xl font-black text-slate-950 dark:text-white">Our Commitment to Personalized Care</h3>
-                    <p className="text-sm text-slate-800 dark:text-slate-200 font-medium leading-relaxed max-w-4xl mx-auto">
-                      At Homeo Healthcare, treatment recommendations are based on your individual clinical needs, expected follow-up intensity, and long-term care requirements—not standardized packages. Every care program is designed by Dr. Narayan Jethwani and supported by AI-assisted clinical decision support to enhance consistency, transparency, and patient understanding.
-                    </p>
-                  </div>
-                  
-                  {/* Trust Badges */}
-                  <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 pt-2 text-xs font-black text-teal-900 dark:text-teal-200">
-                    <span className="flex items-center gap-1">✓ Physician-Led</span>
-                    <span className="flex items-center gap-1">✓ Personalized</span>
-                    <span className="flex items-center gap-1">✓ AI-Assisted</span>
-                    <span className="flex items-center gap-1">✓ Transparent Care Planning</span>
-                  </div>
-                </div>
-
-                {/* Slim Trust Strip - Visual Bridge */}
-                <div className="border-y border-slate-200 dark:border-slate-800 py-4 bg-slate-100/80 dark:bg-slate-850 flex flex-col md:flex-row items-center justify-center gap-4 md:gap-8 text-center text-xs font-bold text-slate-800 dark:text-slate-200">
-                  <span className="font-black text-slate-950 dark:text-white">Trusted by patients for:</span>
-                  <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 font-semibold">
-                    <span className="flex items-center gap-1.5">🌍 Worldwide Online Consultations</span>
-                    <span className="flex items-center gap-1.5">🧬 Personalized Constitutional Care</span>
-                    <span className="flex items-center gap-1.5">🤖 AI-Assisted Clinical Intelligence</span>
-                    <span className="flex items-center gap-1.5">👨‍⚕️ Physician-Led Treatment Planning</span>
-                    <span className="flex items-center gap-1.5">📈 Continuous Progress Monitoring</span>
-                  </div>
-                </div>
-              </div>
+              {/* Gemini-Style 4-Column Care Cards */}
+              <GeminiStyleCareCards
+                selectedCareLevel={careLevel}
+                onSelectPlan={(nextLevel, nextDuration, nextCycle, scrollToConfigurator = false) => {
+                  setCareLevel(nextLevel);
+                  setBillingCycle(nextCycle);
+                  setDurationValue(nextDuration);
+                  if (scrollToConfigurator) {
+                    const el = document.getElementById("planner-dashboard");
+                    if (el) {
+                      el.scrollIntoView({ behavior: "smooth", block: "start" });
+                    }
+                  }
+                }}
+              />
 
               {/* Clinical Recommendation Engine Header Label */}
               <div className="flex flex-col gap-1.5 text-left px-1 mt-4">
@@ -2002,19 +1811,6 @@ export default function StorePage() {
                   
                   {/* Step 1: Care Level Grid */}
                   <div className="bg-white/95 dark:bg-slate-900/95 border-2 border-slate-200/90 dark:border-slate-800 rounded-3xl p-6 md:p-8 space-y-6 shadow-sm">
-                    <div className="flex justify-between items-start gap-4">
-                      <div>
-                        <span className="text-xs font-black text-teal-800 dark:text-teal-400 uppercase tracking-widest block mb-1.5">Step 1</span>
-                        <h2 className="text-2xl font-black text-slate-950 dark:text-white tracking-tight">Select Recommended Care Intensity</h2>
-                        <p className="text-sm text-slate-700 dark:text-slate-300 font-medium mt-1 leading-relaxed">
-                          Homeopathic treatment scales based on required care intensity. Every case is unique and requirements can change over time.
-                        </p>
-                      </div>
-                      <div className="w-10 h-10 bg-teal-50 dark:bg-teal-950 border border-teal-200 dark:border-teal-800 text-teal-800 dark:text-teal-300 rounded-2xl flex items-center justify-center flex-shrink-0">
-                        <Activity className="w-5 h-5" />
-                      </div>
-                    </div>
-
                     {/* AI Helper and Guidelines Toggles */}
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4.5 bg-slate-100 dark:bg-slate-800/60 rounded-2xl border-2 border-slate-200 dark:border-slate-700">
                       <div>
@@ -2104,72 +1900,42 @@ export default function StorePage() {
                                     {
                                       key: "mild",
                                       icon: "🌱",
-                                      name: "Acute & Wellness",
-                                      conditions: "Acute cold/cough, seasonal allergies, simple hair fall, minor indigestion, mild flares.",
+                                      name: "Acute Care (Short-Term Relief)",
+                                      conditions: "Acute cold/cough, seasonal allergies, minor indigestion, mild flares. Add-on mild concern: +₹500/wk.",
                                       weeklyPrice: 2000,
                                       monthlyPrice: 7200,
-                                      protocol: "Constitutional micro-dose remedies, basic diet sheet, bi-weekly check-ins. (Express 3-Day Protocol available: ₹1,000)",
+                                      protocol: "Short-term non-emergency acute protocol, diet sheet, check-ins. (3-Day Express option: ₹1,000)",
                                       textColor: "text-slate-950 dark:text-white",
                                     },
                                     {
                                       key: "chronic_focused",
                                       icon: "🌿",
-                                      name: "Focused Chronic (Standard)",
-                                      conditions: "Chronic eczema, dry skin/acne, mild thyroid, single joint pain, IBS/gas.",
+                                      name: "Single-System Chronic Care (1 Organ System)",
+                                      conditions: "1 primary organ system (e.g. eczema, dry skin, mild thyroid, single joint, or IBS). Add-on mild concern: +₹1,000/wk.",
                                       weeklyPrice: 3000,
                                       monthlyPrice: 10800,
-                                      protocol: "Disease mapping, targeted remedies, detailed dietary guide, fortnightly reports.",
+                                      protocol: "Single organ-system mapping, targeted constitutional remedies, dietary guide, scheduled follow-up.",
                                       textColor: "text-teal-900 dark:text-teal-200",
                                     },
                                     {
                                       key: "moderate",
                                       icon: "⚡",
-                                      name: "Integrated Clinical",
-                                      conditions: "Multiple interrelated health conditions, constitutional cases, dual system involvement (e.g. Thyroid + Skin).",
+                                      name: "Dual-System Integrated Care (2 Organ Systems)",
+                                      conditions: "Automatically applies when 2 organ systems are involved (e.g. Thyroid + Skin, Gut + Stress). Add-on mild concern: +₹2,000/wk.",
                                       weeklyPrice: 6000,
                                       monthlyPrice: 21600,
-                                      protocol: "Constitutional care synthesis, interrelated organ systems evaluation, personalized treatment plan.",
+                                      protocol: "Constitutional synthesis across 2 interrelated organ systems, personalized plan & regular review.",
                                       textColor: "text-sky-900 dark:text-sky-300",
                                     },
                                     {
                                       key: "focused",
                                       icon: "🎯",
-                                      name: "Deep Systemic (Complex)",
-                                      conditions: "Bronchial asthma, severe psoriasis, alopecia areata, PCOS-acne, vascular migraines.",
+                                      name: "Multi-System Complex Care (3 Organ Systems)",
+                                      conditions: "Automatically applies for 3 organ systems (e.g. Asthma, Psoriasis, PCOS, Arthritis). Doctor may add 2–3 mild concerns (+₹3,000/wk).",
                                       weeklyPrice: 9000,
                                       monthlyPrice: 32400,
-                                      protocol: "Deep organ-level pathology protocol, high-potency dilutions, lab report evaluation.",
+                                      protocol: "Complete systemic care for 3 organ systems, biomarker & lab review, enhanced physician supervision.",
                                       textColor: "text-emerald-900 dark:text-emerald-200",
-                                    },
-                                    {
-                                      key: "organ",
-                                      icon: "🫁",
-                                      name: "Advanced Pathological",
-                                      conditions: "Early CKD, fatty liver/elevated enzymes, multi-joint chronic arthritis, autoimmune rebalancing.",
-                                      weeklyPrice: 8000,
-                                      monthlyPrice: 32000,
-                                      protocol: "Multi-remedy inter-system support, periodic blood report comparison, dietitian integration.",
-                                      textColor: "text-indigo-900 dark:text-indigo-200",
-                                    },
-                                    {
-                                      key: "comprehensive",
-                                      icon: "🔮",
-                                      name: "Multisystem Integrative",
-                                      conditions: "3+ co-existing conditions (e.g. DM + CKD + RA), advanced poly-chronic autoimmune cases.",
-                                      weeklyPrice: 12000,
-                                      monthlyPrice: 43200,
-                                      protocol: "Direct Dr. Jethwani supervision, high-frequency dosage adjustments, acute flare protocols.",
-                                      textColor: "text-rose-900 dark:text-rose-300",
-                                    },
-                                    {
-                                      key: "acute_critical",
-                                      icon: "🚨",
-                                      name: "Priority Acute Support",
-                                      conditions: "Urgent acute illness — high fever, acute asthma attacks, acute renal crisis, emergency post-surgical support.",
-                                      weeklyPrice: 5000,
-                                      monthlyPrice: 20000,
-                                      protocol: "Daily clinical monitoring, frequent remedy titration, priority WhatsApp supervision by Dr. Jethwani.",
-                                      textColor: "text-red-900 dark:text-red-200",
                                     },
                                   ].map((row) => {
                                     const isSelected = careLevel === row.key;
@@ -2228,100 +1994,6 @@ export default function StorePage() {
                       )}
                     </AnimatePresence>
 
-                    <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-                      {(Object.keys(careLevelsDetails) as (keyof typeof careLevelsDetails)[]).map((level) => {
-                        const active = careLevel === level;
-                        const details = careLevelsDetails[level];
-                        const displayPrice = billingCycle === "weekly" ? details.weeklyPrice : details.monthlyPrice;
-                        
-                        return (
-                          <button
-                            type="button"
-                            key={level}
-                            onClick={() => {
-                              setCareLevel(level);
-                              if (level !== "mild" && durationValue === 0.5) setDurationValue(1);
-                            }}
-                            className={`p-3.5 rounded-2xl border-2 text-left transition-all duration-200 flex items-center gap-3 cursor-pointer hover:-translate-y-1 hover:shadow-md active:scale-[0.97] relative group overflow-hidden ${
-                              active
-                                ? "border-teal-600 bg-teal-50/80 dark:bg-teal-950/40 ring-2 ring-teal-500/30 shadow-md"
-                                : "border-slate-200 dark:border-slate-800 hover:border-slate-400 bg-white dark:bg-slate-900/60"
-                            }`}
-                          >
-                            <span className="text-2xl p-2 bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 group-hover:scale-105 transition-transform duration-200">
-                              {details.icon}
-                            </span>
-                            <div className="flex-1 min-w-0">
-                              <h4 className="text-sm font-black text-slate-950 dark:text-white leading-tight truncate">{details.title}</h4>
-                              <span className="text-xs font-black text-teal-800 dark:text-teal-300 font-sans block mt-1">
-                                ₹{displayPrice.toLocaleString("en-IN")}/{billingCycle === "weekly" ? "wk" : "mo"}
-                              </span>
-                            </div>
-                            {active && <div className="absolute top-2.5 right-2.5 w-2 h-2 rounded-full bg-teal-600 animate-pulse" />}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {/* Active Care Level details & features */}
-                    <AnimatePresence mode="wait">
-                      <motion.div
-                        key={careLevel}
-                        initial={{ opacity: 0, y: 10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -10 }}
-                        transition={{ duration: 0.3 }}
-                        className="p-5 border-l-4 border-l-teal-600 border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 rounded-2xl space-y-3.5 shadow-sm text-left"
-                      >
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                          <div className="flex items-center gap-2.5 flex-wrap">
-                            <span className="text-xl">{activeDetails.icon}</span>
-                            <h4 className="text-sm font-black text-slate-950 dark:text-white uppercase tracking-wider">{activeDetails.title} Details</h4>
-                            
-                            {/* Care Intensity Badge with Tooltip */}
-                            <div className="flex items-center gap-1.5 bg-teal-100/90 dark:bg-teal-950/70 border border-teal-300 dark:border-teal-700 px-3 py-1 rounded-full text-xs font-black text-teal-900 dark:text-teal-200 relative group cursor-help select-none shrink-0 w-fit">
-                              <span>Care Intensity: {activeDetails.complexityLabel}</span>
-                              <HelpCircle className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400 shrink-0" />
-
-                              {/* Hover Tooltip */}
-                              <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2.5 w-60 p-3.5 bg-slate-900 text-white text-[10px] font-semibold leading-relaxed rounded-2xl shadow-xl border border-white/10 opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity duration-300 z-50 text-left">
-                                Care Intensity reflects the expected level of physician supervision, follow-up intensity, treatment customization, and coordination required for this care program. It does not indicate disease severity.
-                                <div className="absolute top-full left-1/2 -translate-x-1/2 border-8 border-transparent border-t-slate-900" />
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                        <p className="text-sm text-slate-800 dark:text-slate-200 font-medium leading-relaxed">
-                          {activeDetails.description}
-                        </p>
-                        
-                        {/* Features mini grid */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-3 border-t border-slate-200 dark:border-slate-800">
-                          {activeDetails.features.map((feature, idx) => (
-                            <div key={idx} className="flex items-start gap-2 text-xs font-black uppercase tracking-wide text-slate-900 dark:text-slate-100">
-                              <span className="text-teal-700 dark:text-teal-400 font-black">✓</span>
-                              <span>{feature}</span>
-                            </div>
-                          ))}
-                        </div>
-                      </motion.div>
-                    </AnimatePresence>
-
-                    {/* Why this plan? Explanation Panel */}
-                    <motion.div
-                      key={`why-this-plan-${careLevel}-${conditionsCount}-${durationValue}`}
-                      initial={{ opacity: 0, y: 5 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      className="p-5 border-2 border-indigo-200/80 dark:border-indigo-900/60 bg-indigo-50/70 dark:bg-indigo-950/40 rounded-2xl space-y-2 mt-4 text-left shadow-sm"
-                    >
-                      <div className="flex items-center gap-1.5 text-indigo-950 dark:text-indigo-200 font-black text-xs uppercase tracking-wider">
-                        <Info className="w-4 h-4 text-indigo-700 dark:text-indigo-400" />
-                        <span>Why this plan?</span>
-                      </div>
-                      <p className="text-sm text-slate-800 dark:text-slate-200 font-medium leading-relaxed">
-                        {recommendation.patientExplanation}
-                      </p>
-                    </motion.div>
                   </div>
 
                   {/* Steps 1.5 & 2 Side-by-Side Wrapper */}
@@ -2331,7 +2003,7 @@ export default function StorePage() {
                       <div className="space-y-6">
                         <div className="flex justify-between items-start gap-4">
                           <div>
-                            <span className="text-xs font-black text-teal-800 dark:text-teal-400 uppercase tracking-widest block mb-1.5">Step 1.5</span>
+                            <span className="text-xs font-black text-teal-800 dark:text-teal-400 uppercase tracking-widest block mb-1.5">Step 1</span>
                             <h2 className="text-2xl font-black text-slate-950 dark:text-white tracking-tight">Active Health Concerns</h2>
                             <p className="text-sm text-slate-700 dark:text-slate-300 font-medium mt-1 leading-relaxed">
                               Select the number of concurrent active health concerns you wish to address. Multi-concern tracking scales physician analysis time.
@@ -2626,8 +2298,8 @@ export default function StorePage() {
                         
                         <div className="grid grid-cols-2 gap-x-4 gap-y-3 text-xs font-medium text-slate-800 dark:text-slate-200">
                           <div>
-                            <span className="text-[11px] text-slate-600 dark:text-slate-400 font-extrabold uppercase tracking-wide block mb-0.5">Recommended Program</span>
-                            <span className="text-slate-950 dark:text-white font-black text-sm block leading-tight">{recommendation.recommendedProgram}</span>
+                            <span className="text-[11px] text-slate-600 dark:text-slate-400 font-extrabold uppercase tracking-wide block mb-0.5">Selected Program</span>
+                            <span className="text-slate-950 dark:text-white font-black text-sm block leading-tight">{activeDetails.title}</span>
                           </div>
                           <div>
                             <span className="text-[11px] text-slate-600 dark:text-slate-400 font-extrabold uppercase tracking-wide block mb-0.5">Care Complexity</span>
@@ -2712,146 +2384,6 @@ export default function StorePage() {
                               ₹{activePricing.finalPrice.toLocaleString("en-IN")}
                             </motion.span>
                             <span className="text-[10px] text-slate-600 dark:text-slate-400 font-extrabold block uppercase tracking-wide mt-1">Excludes shipping (India ₹300 | Intl at dispatch)</span>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Quick Adjuster Grid Component */}
-                      <div className="p-4.5 bg-slate-50 dark:bg-slate-800/60 border-2 border-slate-200/80 dark:border-slate-700 rounded-2xl space-y-4 shadow-sm">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                          {/* Billing Frequency Card */}
-                          <div className="flex flex-col justify-between gap-2">
-                            <div>
-                              <h4 className="text-xs font-black text-slate-950 dark:text-white uppercase tracking-wider">Care Billing Option</h4>
-                              <p className="text-[10px] text-slate-600 dark:text-slate-400 font-bold uppercase mt-0.5">Weekly vs Monthly Option</p>
-                            </div>
-                            <div className="flex items-center gap-1 bg-white dark:bg-slate-900 p-1 rounded-full border border-slate-300 dark:border-slate-700 w-fit relative z-0">
-                              <button
-                                type="button"
-                                onClick={() => handleCycleChange("weekly")}
-                                className={`relative px-3 py-1.5 rounded-full text-xs font-black uppercase tracking-wider transition-all duration-200 cursor-pointer z-10 ${
-                                  billingCycle === "weekly"
-                                    ? "text-white"
-                                    : "text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white"
-                                }`}
-                              >
-                                {billingCycle === "weekly" && (
-                                  <motion.div
-                                    layoutId="presetBillingCycleTab"
-                                    className="absolute inset-0 bg-[#1A2421] rounded-full -z-10 shadow-sm"
-                                    transition={{ type: "spring", stiffness: 380, damping: 30 }}
-                                  />
-                                )}
-                                Weekly
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleCycleChange("monthly")}
-                                className={`relative px-3 py-1.5 rounded-full text-xs font-black uppercase tracking-wider transition-all duration-200 cursor-pointer z-10 ${
-                                  billingCycle === "monthly"
-                                    ? "text-white"
-                                    : "text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white"
-                                }`}
-                              >
-                                {billingCycle === "monthly" && (
-                                  <motion.div
-                                    layoutId="presetBillingCycleTab"
-                                    className="absolute inset-0 bg-[#1A2421] rounded-full -z-10 shadow-sm"
-                                    transition={{ type: "spring", stiffness: 380, damping: 30 }}
-                                  />
-                                )}
-                                Monthly
-                              </button>
-                              
-                              <span className="absolute -top-3.5 -right-3 px-1.5 py-0.5 rounded-full bg-emerald-600 text-white text-[8px] font-black uppercase tracking-wider">
-                                SAVE 10–30%
-                              </span>
-                            </div>
-                          </div>
-
-                          {/* Conditions Covered Card */}
-                          <div className="flex flex-col justify-between gap-2">
-                            <div>
-                              <h4 className="text-xs font-black text-slate-950 dark:text-white uppercase tracking-wider">Active Health Concerns</h4>
-                              <p className="text-[10px] text-slate-600 dark:text-slate-400 font-bold uppercase mt-0.5">Active Concerns</p>
-                            </div>
-                            <div className="flex items-center gap-1.5">
-                              {[1, 2, 3, 4, 5].map((count) => {
-                                const label = count === 5 ? "5+" : `${count}`;
-                                const active = conditionsCount === count;
-                                return (
-                                  <button
-                                    type="button"
-                                    key={count}
-                                    onClick={() => setConditionsCount(count)}
-                                    className={`w-7 h-7 rounded-lg border-2 text-xs font-black transition-all duration-200 cursor-pointer flex items-center justify-center hover:-translate-y-0.5 active:scale-95 ${
-                                      active
-                                        ? "bg-slate-950 text-white border-slate-950 shadow-sm"
-                                        : "border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800 hover:border-slate-500"
-                                    }`}
-                                  >
-                                    {label}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Recommended Treatment Duration Row */}
-                        <div className="pt-3 border-t border-slate-200 dark:border-slate-700 space-y-2">
-                          <h4 className="text-xs font-black text-slate-950 dark:text-white uppercase tracking-wider">Recommended Treatment Duration</h4>
-                          <div className={`grid ${billingCycle === "weekly" && careLevel === "mild" ? "grid-cols-6" : "grid-cols-5"} gap-1.5`}>
-                            {(() => {
-                              const opts = billingCycle === "weekly"
-                                ? (careLevel === "mild"
-                                    ? [
-                                        { value: 0.5, label: "3 Days", discount: "₹1k" },
-                                        { value: 1, label: "1 Wk", discount: "0%" },
-                                        { value: 2, label: "2 Wks", discount: "0%" },
-                                        { value: 4, label: "4 Wks", discount: "10%" },
-                                        { value: 8, label: "8 Wks", discount: "15%" },
-                                        { value: 12, label: "12 Wks", discount: "20%" }
-                                      ]
-                                    : [
-                                        { value: 1, label: "1 Wk", discount: "0%" },
-                                        { value: 2, label: "2 Wks", discount: "0%" },
-                                        { value: 4, label: "4 Wks", discount: "10%" },
-                                        { value: 8, label: "8 Wks", discount: "15%" },
-                                        { value: 12, label: "12 Wks", discount: "20%" }
-                                      ]
-                                  )
-                                : [
-                                    { value: 1, label: "1 Mo", discount: "10%" },
-                                    { value: 2, label: "2 Mos", discount: "15%" },
-                                    { value: 3, label: "3 Mos", discount: "20%" },
-                                    { value: 6, label: "6 Mos", discount: "25%" },
-                                    { value: 12, label: "12 Mos", discount: "30%" }
-                                  ];
-
-                              return opts.map((opt) => {
-                                const isSelected = durationValue === opt.value;
-                                return (
-                                  <button
-                                    type="button"
-                                    key={opt.value}
-                                    onClick={() => setDurationValue(opt.value)}
-                                    className={`py-2 px-1 rounded-xl border-2 text-center transition-all duration-200 cursor-pointer hover:-translate-y-0.5 hover:shadow-sm active:scale-95 ${
-                                      isSelected
-                                        ? "border-teal-600 text-teal-900 dark:text-teal-200 bg-teal-50 dark:bg-teal-950/60 ring-1 ring-teal-500/20 font-black"
-                                        : "border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-800 hover:border-slate-400"
-                                    }`}
-                                  >
-                                    <span className="block text-[11px] font-black leading-tight">{opt.label}</span>
-                                    <span className={`block text-[8.5px] font-black uppercase mt-0.5 ${
-                                      isSelected ? "text-teal-700 dark:text-teal-400" : "text-slate-500 dark:text-slate-400"
-                                    }`}>
-                                      {opt.discount}
-                                    </span>
-                                  </button>
-                                );
-                              });
-                            })()}
                           </div>
                         </div>
                       </div>
@@ -2975,133 +2507,6 @@ export default function StorePage() {
                 </div>
               </div>
 
-              {/* Comparison Section */}
-              <div className="border-t border-slate-900/5 pt-16 space-y-8">
-                <div className="max-w-3xl">
-                  <h2 className="text-2xl font-bold text-[#1A2421] mb-2 flex items-center gap-2">
-                    <Layers className="w-5 h-5 text-mint" />
-                    Compare Configured Plans
-                  </h2>
-                  <p className="text-xs text-slate-500 font-semibold">
-                    Review and compare all configurations you have saved during this session. Side-by-side comparison makes it easier to select the perfect plan before checking in.
-                  </p>
-                </div>
-
-                {savedConfigs.length === 0 ? (
-                  <div className="py-12 border border-dashed border-slate-300 rounded-3xl text-center space-y-3 bg-white/10">
-                    <div className="w-12 h-12 bg-slate-100 rounded-full flex items-center justify-center mx-auto text-slate-400">
-                      <Sliders className="w-6 h-6" />
-                    </div>
-                    <div>
-                      <h4 className="text-sm font-bold text-slate-700">No Saved Configurations</h4>
-                      <p className="text-xs text-slate-500 font-semibold mt-1">
-                        Use the Treatment Planner above and click &quot;Save Config&quot; to add packages for comparison.
-                      </p>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                    {savedConfigs.map((config) => {
-                      const details = careLevelsDetails[config.careLevel];
-                      const pricing = calculatePricing(config.careLevel, config.billingCycle, config.durationValue, config.conditionsCount || 1);
-                      const durationText = config.billingCycle === "weekly"
-                        ? `${config.durationValue} ${config.durationValue === 1 ? "Week" : "Weeks"}`
-                        : `${config.durationValue} ${config.durationValue === 1 ? "Month" : "Months"}`;
-                      
-                      return (
-                        <div
-                          key={config.id}
-                          className="glass-panel border-white/60 bg-white/40 rounded-3xl p-6 flex flex-col justify-between hover:shadow-md transition-all duration-300 relative group overflow-hidden"
-                        >
-                          <div className="space-y-4">
-                            <div className="flex justify-between items-start border-b border-slate-900/5 pb-4">
-                              <div>
-                                <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block mb-0.5">{config.date}</span>
-                                <h4 className="text-base font-bold text-slate-900 leading-tight">{details.title}</h4>
-                                <span className="text-[10px] text-mint font-bold uppercase tracking-wider block mt-1">{details.badge}</span>
-                              </div>
-                              <span className="text-2xl">{details.icon}</span>
-                            </div>
-
-                            <div className="space-y-2">
-                              <div className="flex justify-between text-xs text-slate-700 font-semibold">
-                                <span>Conditions:</span>
-                                <span className="font-bold">{(config.conditionsCount || 1) === 1 ? "1 Condition" : (config.conditionsCount || 1) === 2 ? "2 Conditions" : "3+ Conditions"}</span>
-                              </div>
-                              <div className="flex justify-between text-xs text-slate-700 font-semibold">
-                                <span>Duration:</span>
-                                <span className="font-bold">{durationText}</span>
-                              </div>
-                              <div className="flex justify-between text-xs text-slate-700 font-semibold">
-                                <span>Cycle:</span>
-                                <span className="font-bold uppercase">{config.billingCycle}</span>
-                              </div>
-                              <div className="flex justify-between text-xs text-slate-700 font-semibold">
-                                <span>Discount:</span>
-                                <span className="font-bold text-emerald-600">-{pricing.discountPercent}%</span>
-                              </div>
-                              <div className="flex justify-between items-baseline pt-2 border-t border-slate-900/5">
-                                <span className="text-xs text-slate-900 font-bold">Total:</span>
-                                <span className="text-xl font-sans font-black text-slate-900">₹{config.finalPrice.toLocaleString("en-IN")}</span>
-                              </div>
-                            </div>
-
-
-                            {/* comparative features list */}
-                            <div className="pt-2">
-                              <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block mb-2">Key Included:</span>
-                              <ul className="space-y-1.5">
-                                {details.features.slice(0, 3).map((f, i) => (
-                                  <li key={i} className="flex items-start gap-2 text-[10px] text-slate-700 font-semibold leading-relaxed">
-                                    <CheckCircle2 className="w-3 h-3 text-mint flex-shrink-0 mt-0.5" />
-                                    <span className="line-clamp-1">{f}</span>
-                                  </li>
-                                ))}
-                              </ul>
-                            </div>
-                          </div>
-
-                          <div className="space-y-2 mt-6">
-                            <Magnetic>
-                              <button
-                                onClick={() => handleSelectSavedPlan(config)}
-                                className="w-full py-2.5 bg-mint hover:bg-mint-dark text-white rounded-full text-[10px] font-bold uppercase tracking-wider transition-all duration-300 flex items-center justify-center gap-1.5 cursor-pointer"
-                              >
-                                Book This Plan
-                                <ArrowRight className="w-3.5 h-3.5" />
-                              </button>
-                            </Magnetic>
-
-                            <div className="grid grid-cols-3 gap-1.5">
-                              <button
-                                onClick={() => handleLoadConfig(config)}
-                                className="py-2 px-1 rounded-full border border-slate-200 bg-white/40 hover:border-slate-800 text-slate-700 text-[9px] font-black uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1"
-                              >
-                                <Sliders className="w-3 h-3" />
-                                Load
-                              </button>
-                              <button
-                                onClick={() => handleCopyLink(config.careLevel, config.billingCycle, config.durationValue, config.conditionsCount || 1)}
-                                className="py-2 px-1 rounded-full border border-slate-200 bg-white/40 hover:border-slate-800 text-slate-700 text-[9px] font-black uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1"
-                              >
-                                <Share2 className="w-3 h-3" />
-                                Link
-                              </button>
-                              <button
-                                onClick={() => handleDeleteConfig(config.id)}
-                                className="py-2 px-1 rounded-full border border-red-200 bg-red-500/[0.03] hover:border-red-500 text-red-600 text-[9px] font-black uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                                Delete
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
             </motion.div>
           )}
 
@@ -3656,6 +3061,7 @@ export default function StorePage() {
                     })}
                 </div>
               </div>
+
             </motion.div>
           )}
 
@@ -3987,12 +3393,13 @@ export default function StorePage() {
                         </p>
                       </div>
                       <span className="text-xs font-black px-3 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-850 dark:text-slate-200 border border-slate-300 dark:border-slate-700">
-                        7 Tiers Available
+                        4 Care Plans
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2.5">
-                      {Object.entries(careLevelsDetails).map(([key, details]) => {
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {PUBLIC_CARE_LEVEL_KEYS.map((key) => {
+                        const details = careLevelsDetails[key];
                         const isSelected = walkInTier === key;
                         const weeklyRate = details.weeklyPrice;
                         const monthlyRate = details.monthlyPrice;
@@ -4401,40 +3808,57 @@ export default function StorePage() {
                       </div>
 
                       {walkInApplyMedicineAddon && (
-                        <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-700">
-                          <div className="flex flex-wrap gap-1.5">
-                            {[
-                              { type: "Mother Tincture", details: "Mother Tincture (Q)", amount: "350" },
-                              { type: "Biochemic", details: "Biochemic Tissue Salts", amount: "250" },
-                              { type: "High Potency", details: "1M/10M Dilution", amount: "400" },
-                              { type: "External", details: "External Oil/Application", amount: "300" }
-                            ].map((preset) => (
-                              <button
-                                key={preset.details}
-                                type="button"
-                                onClick={() => {
-                                  setWalkInMedicineAddons((prev) => [
-                                    ...prev.filter(p => p.details !== preset.details),
-                                    { id: Math.random().toString(), type: preset.type, details: preset.details, amount: preset.amount }
-                                  ]);
-                                }}
-                                className="px-2.5 py-1.5 bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 hover:border-teal-600 rounded-lg text-[10px] font-black text-slate-900 dark:text-slate-100 cursor-pointer transition-colors"
-                              >
-                                + {preset.details} (₹{preset.amount})
-                              </button>
-                            ))}
+                        <div className="space-y-3 pt-2 border-t border-slate-200 dark:border-slate-700">
+                          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                            <input
+                              type="text"
+                              value={manualAddonDetails}
+                              onChange={(e) => setManualAddonDetails(e.target.value)}
+                              placeholder="Remedy / description (e.g. Mother Tincture Q)"
+                              className="sm:col-span-6 px-3 py-2 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-900 dark:text-white outline-none focus:border-teal-600"
+                            />
+                            <input
+                              type="number"
+                              min="0"
+                              value={manualAddonAmount}
+                              onChange={(e) => setManualAddonAmount(e.target.value)}
+                              placeholder="Amount (₹)"
+                              className="sm:col-span-3 px-3 py-2 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-900 dark:text-white outline-none focus:border-teal-600"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const cleanDetails = manualAddonDetails.trim();
+                                const cleanAmount = manualAddonAmount.trim();
+                                if (!cleanDetails || !cleanAmount || Number(cleanAmount) <= 0) return;
+                                setWalkInMedicineAddons((prev) => [
+                                  ...prev.filter((m) => m.details),
+                                  {
+                                    id: Date.now().toString(),
+                                    type: "Specialty",
+                                    details: cleanDetails,
+                                    amount: cleanAmount,
+                                  },
+                                ]);
+                                setManualAddonDetails("");
+                                setManualAddonAmount("");
+                              }}
+                              className="sm:col-span-3 px-3 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-black uppercase tracking-wider cursor-pointer transition-colors"
+                            >
+                              + Add
+                            </button>
                           </div>
 
                           {walkInMedicineAddons.filter(m => m.details).length > 0 && (
                             <div className="space-y-1 pt-1">
-                              {walkInMedicineAddons.filter(m => m.details).map((addon, idx) => (
-                                <div key={addon.id || idx} className="flex items-center justify-between text-xs bg-teal-50 dark:bg-teal-950/70 px-2.5 py-1.5 rounded-lg border border-teal-200 dark:border-teal-800 text-teal-950 dark:text-teal-100 font-black">
+                              {walkInMedicineAddons.filter(m => m.details).map((addon) => (
+                                <div key={addon.id} className="flex items-center justify-between text-xs bg-teal-50 dark:bg-teal-950/70 px-2.5 py-1.5 rounded-lg border border-teal-200 dark:border-teal-800 text-teal-950 dark:text-teal-100 font-black">
                                   <span>{addon.details}</span>
                                   <div className="flex items-center gap-1.5">
                                     <span>+₹{addon.amount}</span>
                                     <button
                                       type="button"
-                                      onClick={() => setWalkInMedicineAddons(prev => prev.filter((_, i) => i !== idx))}
+                                      onClick={() => setWalkInMedicineAddons(prev => prev.filter((item) => item.id !== addon.id))}
                                       className="text-slate-400 hover:text-rose-600 font-black cursor-pointer text-sm leading-none"
                                     >
                                       &times;
@@ -4684,6 +4108,159 @@ export default function StorePage() {
             Dr Narayan Jethwani MD <span className="mx-2 text-slate-400">|</span> 20+ Years Experience in Homeopathic Practice
           </p>
         </div>
+
+        {/* Section: Clinical Credentials - Why Patients Choose Homeo Healthcare */}
+        <div id="care-configurator-anchor" className="space-y-8 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 p-6 md:p-8 rounded-[32px] scroll-mt-24">
+          <div className="text-center max-w-3xl mx-auto space-y-3">
+            <span className="text-xs font-black text-teal-800 dark:text-teal-400 tracking-widest uppercase bg-teal-50 dark:bg-teal-950 border border-teal-200 dark:border-teal-800 px-3.5 py-1 rounded-full">
+              Clinical Credentials
+            </span>
+            <h2 className="font-serif text-3xl md:text-4xl font-bold tracking-tight text-slate-950 dark:text-white">
+              Why Patients Choose Homeo Healthcare
+            </h2>
+            <p className="text-base text-slate-800 dark:text-slate-200 font-medium leading-relaxed">
+              Experience physician-led, AI-enhanced, individualized homeopathic care designed for long-term health—not one-size-fits-all treatment.
+            </p>
+          </div>
+
+          {/* 2-Column Responsive Grid */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {/* Card 1 */}
+            <div className="border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/80 rounded-2xl py-4 px-5 flex gap-4 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 shadow-sm">
+              <div className="w-10 h-10 rounded-xl bg-teal-50 dark:bg-teal-950 border border-teal-200 dark:border-teal-800 text-teal-800 dark:text-teal-300 flex items-center justify-center flex-shrink-0">
+                <Stethoscope className="w-5 h-5" />
+              </div>
+              <div className="space-y-1 text-left">
+                <h3 className="text-sm font-black text-slate-950 dark:text-white">20+ Years of Clinical Experience</h3>
+                <p className="text-xs text-slate-700 dark:text-slate-300 font-medium leading-relaxed">
+                  Extensive experience managing acute, chronic, and complex conditions with individualized homeopathy.
+                </p>
+              </div>
+            </div>
+
+            {/* Card 2 */}
+            <div className="border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/80 rounded-2xl py-4 px-5 flex gap-4 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 shadow-sm">
+              <div className="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 flex items-center justify-center flex-shrink-0">
+                <Fingerprint className="w-5 h-5" />
+              </div>
+              <div className="space-y-1 text-left">
+                <h3 className="text-sm font-black text-slate-950 dark:text-white">Individualized Constitutional Treatment</h3>
+                <p className="text-xs text-slate-700 dark:text-slate-300 font-medium leading-relaxed">
+                  Personalized care plans tailored to your unique symptom profile, constitution, and health goals.
+                </p>
+              </div>
+            </div>
+
+            {/* Card 3 */}
+            <div className="border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/80 rounded-2xl py-4 px-5 flex gap-4 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 shadow-sm">
+              <div className="w-10 h-10 rounded-xl bg-purple-50 dark:bg-purple-950 border border-purple-200 dark:border-purple-800 text-purple-700 dark:text-purple-300 flex items-center justify-center flex-shrink-0">
+                <BrainCircuit className="w-5 h-5" />
+              </div>
+              <div className="space-y-1 text-left">
+                <h3 className="text-sm font-black text-slate-950 dark:text-white">Physician-Designed AI Clinical Intelligence</h3>
+                <p className="text-xs text-slate-700 dark:text-slate-300 font-medium leading-relaxed">
+                  Advanced AI assists analysis and planning while every recommendation remains supervised by a physician.
+                </p>
+              </div>
+            </div>
+
+            {/* Card 4 */}
+            <div className="border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/80 rounded-2xl py-4 px-5 flex gap-4 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 shadow-sm">
+              <div className="w-10 h-10 rounded-xl bg-rose-50 dark:bg-rose-950 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 flex items-center justify-center flex-shrink-0">
+                <Activity className="w-5 h-5" />
+              </div>
+              <div className="space-y-1 text-left">
+                <h3 className="text-sm font-black text-slate-950 dark:text-white">Continuous Treatment Monitoring</h3>
+                <p className="text-xs text-slate-700 dark:text-slate-300 font-medium leading-relaxed">
+                  Regular reviews ensure medicines and treatment strategies are refined throughout your care.
+                </p>
+              </div>
+            </div>
+
+            {/* Card 5 */}
+            <div className="border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/80 rounded-2xl py-4 px-5 flex gap-4 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 shadow-sm">
+              <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-950 border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300 flex items-center justify-center flex-shrink-0">
+                <CalendarCheck className="w-5 h-5" />
+              </div>
+              <div className="space-y-1 text-left">
+                <h3 className="text-sm font-black text-slate-950 dark:text-white">Regular Physician Follow-ups</h3>
+                <p className="text-xs text-slate-700 dark:text-slate-300 font-medium leading-relaxed">
+                  Scheduled consultations ensure treatment remains aligned with your clinical progress.
+                </p>
+              </div>
+            </div>
+
+            {/* Card 6 */}
+            <div className="border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/80 rounded-2xl py-4 px-5 flex gap-4 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 shadow-sm">
+              <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300 flex items-center justify-center flex-shrink-0">
+                <Globe className="w-5 h-5" />
+              </div>
+              <div className="space-y-1 text-left">
+                <h3 className="text-sm font-black text-slate-950 dark:text-white">Worldwide Online Care</h3>
+                <p className="text-xs text-slate-700 dark:text-slate-300 font-medium leading-relaxed">
+                  Secure teleconsultations and medicine delivery support patients in India and worldwide.
+                </p>
+              </div>
+            </div>
+
+            {/* Card 7 */}
+            <div className="border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/80 rounded-2xl py-4 px-5 flex gap-4 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 shadow-sm">
+              <div className="w-10 h-10 rounded-xl bg-teal-50 dark:bg-teal-950 border border-teal-200 dark:border-teal-800 text-teal-800 dark:text-teal-300 flex items-center justify-center flex-shrink-0">
+                <Pill className="w-5 h-5" />
+              </div>
+              <div className="space-y-1 text-left">
+                <h3 className="text-sm font-black text-slate-950 dark:text-white">Personalized Medicine Adjustments</h3>
+                <p className="text-xs text-slate-700 dark:text-slate-300 font-medium leading-relaxed">
+                  Prescriptions are adjusted whenever clinically appropriate rather than remaining fixed.
+                </p>
+              </div>
+            </div>
+
+            {/* Card 8 */}
+            <div className="border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/80 rounded-2xl py-4 px-5 flex gap-4 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 shadow-sm">
+              <div className="w-10 h-10 rounded-xl bg-orange-50 dark:bg-orange-950 border border-orange-200 dark:border-orange-800 text-orange-700 dark:text-orange-300 flex items-center justify-center flex-shrink-0">
+                <ClipboardList className="w-5 h-5" />
+              </div>
+              <div className="space-y-1 text-left">
+                <h3 className="text-sm font-black text-slate-950 dark:text-white">Transparent Treatment Planning</h3>
+                <p className="text-xs text-slate-700 dark:text-slate-300 font-medium leading-relaxed">
+                  Understand your care level, treatment duration, follow-up schedule, and investment upfront.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Bottom Highlight Panel */}
+          <div className="border-2 border-teal-200 dark:border-teal-800 bg-teal-50/60 dark:bg-teal-950/40 rounded-3xl p-6 md:p-8 space-y-4 text-center relative overflow-hidden shadow-sm">
+            <div className="space-y-2">
+              <h3 className="text-xl font-black text-slate-950 dark:text-white">Our Commitment to Personalized Care</h3>
+              <p className="text-sm text-slate-800 dark:text-slate-200 font-medium leading-relaxed max-w-4xl mx-auto">
+                At Homeo Healthcare, treatment recommendations are based on your individual clinical needs, expected follow-up intensity, and long-term care requirements—not standardized packages. Every care program is designed by Dr. Narayan Jethwani and supported by AI-assisted clinical decision support to enhance consistency, transparency, and patient understanding.
+              </p>
+            </div>
+            
+            {/* Trust Badges */}
+            <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 pt-2 text-xs font-black text-teal-900 dark:text-teal-200">
+              <span className="flex items-center gap-1">✓ Physician-Led</span>
+              <span className="flex items-center gap-1">✓ Personalized</span>
+              <span className="flex items-center gap-1">✓ AI-Assisted</span>
+              <span className="flex items-center gap-1">✓ Transparent Care Planning</span>
+            </div>
+          </div>
+
+          {/* Slim Trust Strip - Visual Bridge */}
+          <div className="border-y border-slate-200 dark:border-slate-800 py-4 bg-slate-100/80 dark:bg-slate-850 flex flex-col md:flex-row items-center justify-center gap-4 md:gap-8 text-center text-xs font-bold text-slate-800 dark:text-slate-200">
+            <span className="font-black text-slate-950 dark:text-white">Trusted by patients for:</span>
+            <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 font-semibold">
+              <span className="flex items-center gap-1.5">🌍 Worldwide Online Consultations</span>
+              <span className="flex items-center gap-1.5">🧬 Personalized Constitutional Care</span>
+              <span className="flex items-center gap-1.5">🤖 AI-Assisted Clinical Intelligence</span>
+              <span className="flex items-center gap-1.5">👨‍⚕️ Physician-Led Treatment Planning</span>
+              <span className="flex items-center gap-1.5">📈 Continuous Progress Monitoring</span>
+            </div>
+          </div>
+        </div>
+
 
         {/* Global Catalog Inclusions */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8 border-t-2 border-slate-200 dark:border-slate-800 pt-16">
