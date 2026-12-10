@@ -233,8 +233,8 @@ export default function GeminiStyleCareCards({
         </div>
       </div>
 
-      {/* 4-Column Equal-Height Multi-Color Card Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5 items-stretch">
+      {/* 4-Column Equal-Height Multi-Color Card Grid (Side-by-Side from 1024px+) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 xl:gap-4 items-stretch">
         {PLAN_CARDS.map((card) => {
           const detail = CARE_LEVELS_DETAILS[card.key];
           const theme = CARD_THEMES[card.key];
@@ -257,7 +257,7 @@ export default function GeminiStyleCareCards({
                   handlePanelClick(card.key);
                 }
               }}
-              className={`flex flex-col rounded-3xl bg-white dark:bg-slate-900 p-6 border-2 transition-all duration-200 hover:-translate-y-1 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-mint ${
+              className={`flex flex-col rounded-3xl bg-white dark:bg-slate-900 p-4 xl:p-5 border-2 transition-all duration-200 hover:-translate-y-1 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-mint ${
                 isSelected
                   ? theme.selectedCard
                   : `border-slate-200/90 dark:border-slate-800 shadow-sm ${theme.hoverBorderBg}`
@@ -269,14 +269,14 @@ export default function GeminiStyleCareCards({
                   {card.eyebrow}
                 </p>
 
-                <h3 className="mt-1.5 text-xl font-extrabold text-[#1A2421] dark:text-white min-h-[3.5rem] leading-snug">
+                <h3 className="mt-1.5 text-lg xl:text-xl font-extrabold text-[#1A2421] dark:text-white min-h-[3.5rem] leading-snug">
                   {detail.title}
                 </h3>
 
                 {/* Price Block */}
-                <div className="mt-3 min-h-[5rem]">
+                <div className="mt-2.5 min-h-[4.75rem]">
                   <div className="flex items-baseline gap-1.5 flex-wrap">
-                    <span className={`text-4xl font-black tracking-tight ${theme.priceText}`}>
+                    <span className={`text-3xl xl:text-4xl font-black tracking-tight ${theme.priceText}`}>
                       {formatINR(calc.total)}
                     </span>
                     <span className="text-sm font-bold text-slate-600 dark:text-slate-300">
