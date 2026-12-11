@@ -93,11 +93,9 @@ export default function BookingSection() {
     let windows: [number, number][] = [];
 
     if (mode === "Baner — Seema Park OPD") {
-      windows = day === 0 ? [] : [[11 * 60, 14 * 60], [18 * 60, 21 * 60]];
+      windows = day === 0 ? [[12 * 60, 14 * 60]] : [[12 * 60, 14 * 60], [19 * 60, 21 * 60]];
     } else if (mode === "Baner — Pyramid Axis OPD") {
-      if (day === 0) windows = [[12 * 60, 14 * 60]];
-      else if (day === 4) windows = [[9 * 60, 12 * 60], [17 * 60, 19 * 60]];
-      else windows = [[9 * 60, 14 * 60], [17 * 60, 21 * 60]];
+      windows = day === 0 ? [[10 * 60, 12 * 60]] : [[10 * 60, 12 * 60], [17 * 60, 19 * 60]];
     } else {
       // Online Video Consultation
       windows = day === 0 ? [[11 * 60, 14 * 60]] : [[9 * 60, 20 * 60 + 30]];

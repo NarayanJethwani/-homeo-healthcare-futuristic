@@ -55,10 +55,10 @@ export default function ContactUsPage() {
   ];
 
   const hours = [
-    { days: "Monday – Friday", time: "10:00 AM – 2:00 PM", type: "Morning OPD" },
-    { days: "Monday – Friday", time: "5:00 PM – 8:00 PM", type: "Evening OPD" },
-    { days: "Saturday", time: "10:00 AM – 2:00 PM", type: "Morning only" },
-    { days: "Sunday & Holidays", time: "By Appointment Only", type: "WhatsApp to confirm" }
+    { days: "Pyramid Axis (Mon – Sat)", time: "10:00 AM – 12:00 PM · 5:00 PM – 7:00 PM", type: "By appointment preferred · Walk-ins welcome" },
+    { days: "Pyramid Axis (Sunday)", time: "10:00 AM – 12:00 PM", type: "Morning OPD" },
+    { days: "Seema Park (Mon – Sat)", time: "12:00 PM – 2:00 PM · 7:00 PM – 9:00 PM", type: "By appointment preferred · Walk-ins welcome" },
+    { days: "Seema Park (Sunday)", time: "12:00 PM – 2:00 PM", type: "Afternoon OPD" },
   ];
 
   return (
@@ -185,6 +185,7 @@ export default function ContactUsPage() {
                     <div className="space-y-2 text-xs text-slate-700 font-semibold leading-relaxed">
                       <p className="flex gap-2"><MapPin className="w-4 h-4 text-mint flex-shrink-0 mt-0.5" /> {c.address}</p>
                       <p className="flex gap-2"><Clock className="w-4 h-4 text-slate-400 flex-shrink-0 mt-0.5" /> Landmark: {c.landmark}</p>
+                      <p className="flex gap-2"><Phone className="w-4 h-4 text-mint flex-shrink-0 mt-0.5" /> Primary: +91 84460 56789 · Additional: +91 98236 68055</p>
                     </div>
 
                     <div className="pt-2 flex flex-wrap gap-3">
