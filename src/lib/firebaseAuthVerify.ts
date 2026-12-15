@@ -8,29 +8,23 @@ export interface DecodedIdToken {
 let cachedJwks: { keys: any[] } | null = null;
 let cachedJwksExpiry = 0;
 
-function base64UrlDecode(str: string): string {
+function base64UrlDecodeToBytes(str: string) {
   let base64 = str.replace(/-/g, "+").replace(/_/g, "/");
   while (base64.length % 4) {
     base64 += "=";
   }
-  if (typeof Buffer !== "undefined") {
-    return Buffer.from(base64, "base64").toString("utf8");
-  }
-  return decodeURIComponent(
-    atob(base64)
-      .split("")
-      .map((c) => "%" + ("00" + c.charCodeAt(0).toString(16)).slice(-2))
-      .join("")
-  );
-}
-
-function base64UrlDecodeToBytes(str: string): Uint8Array {
-  const binary = base64UrlDecode(str);
+  const binary = atob(base64);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) {
     bytes[i] = binary.charCodeAt(i);
   }
   return bytes;
+}
+
+// Only the JWT header and claims contain UTF-8 JSON. The signature is binary.
+function decodeJwtJson(segment: string) {
+  const bytes = base64UrlDecodeToBytes(segment);
+  return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
 }
 
 async function getJwks() {
@@ -62,21 +56,6 @@ async function getJwks() {
 }
 
 export async function verifyFirebaseIdToken(idToken: string): Promise<DecodedIdToken> {
-  try {
-    const { getAdminAuth } = await import("./firebaseAdmin");
-    const adminAuth = getAdminAuth();
-    if (adminAuth && typeof adminAuth.verifyIdToken === "function") {
-      const decoded = await adminAuth.verifyIdToken(idToken);
-      return {
-        uid: decoded.uid,
-        email: decoded.email,
-        name: decoded.name,
-        ...decoded,
-      };
-    }
-  } catch (adminErr: any) {
-    console.warn("Firebase Admin Auth verifyIdToken unavailable, using WebCrypto fallback:", adminErr?.message || adminErr);
-  }
   const parts = idToken.split(".");
   if (parts.length !== 3) {
     throw new Error("Invalid JWT token format.");
@@ -88,8 +67,8 @@ export async function verifyFirebaseIdToken(idToken: string): Promise<DecodedIdT
   let header: any;
   let payload: any;
   try {
-    header = JSON.parse(base64UrlDecode(headerB64));
-    payload = JSON.parse(base64UrlDecode(payloadB64));
+    header = decodeJwtJson(headerB64);
+    payload = decodeJwtJson(payloadB64);
   } catch (err: any) {
     throw new Error("Failed to parse JWT header or payload JSON: " + err.message);
   }
@@ -158,7 +137,7 @@ export async function verifyFirebaseIdToken(idToken: string): Promise<DecodedIdT
   const isSignatureValid = await crypto.subtle.verify(
     "RSASSA-PKCS1-v1_5",
     publicKey,
-    signatureBytes as any,
+    signatureBytes,
     data
   );
 
