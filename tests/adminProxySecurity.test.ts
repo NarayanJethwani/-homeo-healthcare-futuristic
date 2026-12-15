@@ -1,12 +1,56 @@
 import "./setupEnv";
 import assert from "node:assert/strict";
+import { generateKeyPairSync, sign } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { NextRequest } from "next/server";
 import { proxy } from "../src/proxy";
 import { createAdminSessionCookie, ADMIN_SESSION_COOKIE } from "../src/lib/adminSession";
+import { verifyFirebaseIdToken } from "../src/lib/firebaseAuthVerify";
+
+async function checkFirebaseTokenDecoding() {
+  const project = "local-verifier-test";
+  const kid = "local-test-key";
+  const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const jwk = { ...publicKey.export({ format: "jwk" }), kid };
+  const originalFetch = globalThis.fetch;
+  const originalProject = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
+  const now = Math.floor(Date.now() / 1000);
+  const claims = {
+    iss: `https://securetoken.google.com/${project}`, aud: project, sub: "test-user",
+    iat: now, exp: now + 3600, name: "अनया पुणे · José 🌿",
+  };
+  const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const header = encode({ alg: "RS256", kid });
+  const signed = (payload: string) => {
+    const input = `${header}.${payload}`;
+    return `${input}.${sign("sha256", Buffer.from(input), privateKey).toString("base64url")}`;
+  };
+
+  try {
+    process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID = project;
+    globalThis.fetch = async () => Response.json({ keys: [jwk] }, {
+      headers: { "Cache-Control": "max-age=0" },
+    });
+    const token = signed(encode(claims));
+    const decoded = await verifyFirebaseIdToken(token);
+    assert.equal(decoded.uid, claims.sub);
+    assert.equal(decoded.name, claims.name);
+    const altered = token.replace(encode(claims), encode({ ...claims, name: "Changed" }));
+    await assert.rejects(verifyFirebaseIdToken(altered), /signature verification failed/);
+    const invalid = Buffer.from(JSON.stringify(claims));
+    invalid[invalid.indexOf(claims.name)] = 0xff;
+    await assert.rejects(verifyFirebaseIdToken(signed(invalid.toString("base64url"))), /Failed to parse JWT/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalProject === undefined) delete process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
+    else process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID = originalProject;
+  }
+  console.log("[Firebase] PASS: Unicode claims, binary signature, tampering and malformed UTF-8.");
+}
 
 async function run() {
+  await checkFirebaseTokenDecoding();
   process.env.ADMIN_SESSION_SECRET = "test-admin-session-secret-32-chars-long";
 
   // 1. Anonymous request to /admin/dashboard redirects to login with next param
