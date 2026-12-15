@@ -10,7 +10,8 @@ import { verifyFirebaseIdToken } from "../src/lib/firebaseAuthVerify";
 
 async function checkFirebaseTokenDecoding() {
   const project = "local-verifier-test";
-  const kid = "local-test-key";
+  // A non-ASCII key ID also exercises UTF-8 decoding of the signed header.
+  const kid = "local-test-key-नमस्ते";
   const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const jwk = { ...publicKey.export({ format: "jwk" }), kid };
   const originalFetch = globalThis.fetch;
@@ -22,8 +23,8 @@ async function checkFirebaseTokenDecoding() {
   };
   const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
   const header = encode({ alg: "RS256", kid });
-  const signed = (payload: string) => {
-    const input = `${header}.${payload}`;
+  const signed = (payload: string, encodedHeader = header) => {
+    const input = `${encodedHeader}.${payload}`;
     return `${input}.${sign("sha256", Buffer.from(input), privateKey).toString("base64url")}`;
   };
 
@@ -36,17 +37,25 @@ async function checkFirebaseTokenDecoding() {
     const decoded = await verifyFirebaseIdToken(token);
     assert.equal(decoded.uid, claims.sub);
     assert.equal(decoded.name, claims.name);
+    const ascii = await verifyFirebaseIdToken(signed(encode({ ...claims, name: "Test User" })));
+    assert.equal(ascii.name, "Test User");
     const altered = token.replace(encode(claims), encode({ ...claims, name: "Changed" }));
     await assert.rejects(verifyFirebaseIdToken(altered), /signature verification failed/);
     const invalid = Buffer.from(JSON.stringify(claims));
     invalid[invalid.indexOf(claims.name)] = 0xff;
     await assert.rejects(verifyFirebaseIdToken(signed(invalid.toString("base64url"))), /Failed to parse JWT/);
+    const invalidHeader = Buffer.from(header, "base64url");
+    invalidHeader[invalidHeader.indexOf(kid)] = 0xff;
+    await assert.rejects(
+      verifyFirebaseIdToken(signed(encode(claims), invalidHeader.toString("base64url"))),
+      /Failed to parse JWT/
+    );
   } finally {
     globalThis.fetch = originalFetch;
     if (originalProject === undefined) delete process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
     else process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID = originalProject;
   }
-  console.log("[Firebase] PASS: Unicode claims, binary signature, tampering and malformed UTF-8.");
+  console.log("[Firebase] PASS: UTF-8 headers, ASCII and Unicode claims, binary signatures, tampering and malformed UTF-8.");
 }
 
 async function run() {
