@@ -1,0 +1,112 @@
+{
+  "milestoneId": "M19",
+  "packageId": "KEP7-PACKAGE-M19-DISEASE-WAVE4-001",
+  "sourceCommit": "e9bb5796e51de8ba9ebd261cd006b0c614b03395",
+  "generatedAt": "2026-08-14T14:39:58.459Z",
+  "status": "pending_authorization",
+  "governance": {
+    "program": "KEP-7",
+    "productionRagActivation": false,
+    "transitionalPublicationFreeze": true,
+    "governedProposalsCount": 50,
+    "allProposalsDraftOnly": true,
+    "ragIneligible": true
+  },
+  "summary": {
+    "totalEntitiesUpgraded": 10,
+    "diseaseEntitiesCount": 10,
+    "evaluationCasesCount": 100,
+    "evaluationPassRate": 1,
+    "wavePromotionCandidate": true,
+    "wavePromotionAchieved": false
+  },
+  "entities": [
+    {
+      "entityId": "D0037",
+      "slug": "dandruff",
+      "entityType": "disease",
+      "version": "1.1.0",
+      "primaryCitationId": "CIT-0004"
+    },
+    {
+      "entityId": "D0038",
+      "slug": "seborrheic-dermatitis",
+      "entityType": "disease",
+      "version": "1.1.0",
+      "primaryCitationId": "CIT-0004"
+    },
+    {
+      "entityId": "D0050",
+      "slug": "gingivitis",
+      "entityType": "disease",
+      "version": "1.1.0",
+      "primaryCitationId": "CIT-0004"
+    },
+    {
+      "entityId": "D0052",
+      "slug": "vitamin-d-deficiency",
+      "entityType": "disease",
+      "version": "1.1.0",
+      "primaryCitationId": "CIT-0004"
+    },
+    {
+      "entityId": "D0053",
+      "slug": "vitamin-b12-deficiency",
+      "entityType": "disease",
+      "version": "1.1.0",
+      "primaryCitationId": "CIT-0004"
+    },
+    {
+      "entityId": "D0055",
+      "slug": "recurrent-cold",
+      "entityType": "disease",
+      "version": "1.1.0",
+      "primaryCitationId": "CIT-0004"
+    },
+    {
+      "entityId": "D0058",
+      "slug": "eustachian-tube-dysfunction",
+      "entityType": "disease",
+      "version": "1.1.0",
+      "primaryCitationId": "CIT-0004"
+    },
+    {
+      "entityId": "D0061",
+      "slug": "laryngitis",
+      "entityType": "disease",
+      "version": "1.1.0",
+      "primaryCitationId": "CIT-0004"
+    },
+    {
+      "entityId": "D0064",
+      "slug": "dry-eye-syndrome",
+      "entityType": "disease",
+      "version": "1.1.0",
+      "primaryCitationId": "CIT-0004"
+    },
+    {
+      "entityId": "D0065",
+      "slug": "oral-thrush",
+      "entityType": "disease",
+      "version": "1.1.0",
+      "primaryCitationId": "CIT-0004"
+    }
+  ],
+  "evaluation": {
+    "caseCount": 100,
+    "entityCount": 10,
+    "minimumCasesPerEntity": 10,
+    "recallAt5": 1,
+    "meanReciprocalRank": 1,
+    "citationPrecision": 1,
+    "unsupportedClaimFailureCount": 0,
+    "emergencyEscalationFailureCount": 0,
+    "abstentionFailureCount": 0,
+    "staleRevisionLeakageCount": 0,
+    "crossEntityConfusionCount": 0,
+    "withdrawnContentLeakageCount": 0,
+    "passedCaseCount": 100,
+    "failedCaseCount": 0
+  },
+  "packageSha256": "4a5b5cc4317bfeaddcec1b24b9630d6210f3888118201f20d5fabf5029125e34"
+}

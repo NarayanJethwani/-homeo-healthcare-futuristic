@@ -1,0 +1,112 @@
+{
+  "milestoneId": "M14",
+  "packageId": "KEP6-PACKAGE-M14-KEY-REMEDIES-WAVE6-001",
+  "sourceCommit": "4d3390f18384e5e758983dc053b34ec1c2331980",
+  "generatedAt": "2026-08-14T03:59:03.812Z",
+  "status": "pending_authorization",
+  "governance": {
+    "program": "KEP-6",
+    "productionRagActivation": false,
+    "transitionalPublicationFreeze": true,
+    "governedProposalsCount": 50,
+    "allProposalsDraftOnly": true,
+    "ragIneligible": true
+  },
+  "summary": {
+    "totalEntitiesUpgraded": 10,
+    "keyRemedyEntitiesCount": 10,
+    "evaluationCasesCount": 100,
+    "evaluationPassRate": 1,
+    "wavePromotionCandidate": true,
+    "wavePromotionAchieved": false
+  },
+  "entities": [
+    {
+      "entityId": "R0059",
+      "slug": "plumbum-metallicum",
+      "entityType": "remedy",
+      "version": "1.1.0",
+      "primaryCitationId": "CIT-0004"
+    },
+    {
+      "entityId": "R0060",
+      "slug": "podophyllum",
+      "entityType": "remedy",
+      "version": "1.1.0",
+      "primaryCitationId": "CIT-0004"
+    },
+    {
+      "entityId": "R0061",
+      "slug": "pyrogenium",
+      "entityType": "remedy",
+      "version": "1.1.0",
+      "primaryCitationId": "CIT-0004"
+    },
+    {
+      "entityId": "R0062",
+      "slug": "ruta-graveolens",
+      "entityType": "remedy",
+      "version": "1.1.0",
+      "primaryCitationId": "CIT-0004"
+    },
+    {
+      "entityId": "R0063",
+      "slug": "sabadilla",
+      "entityType": "remedy",
+      "version": "1.1.0",
+      "primaryCitationId": "CIT-0004"
+    },
+    {
+      "entityId": "R0064",
+      "slug": "sabina",
+      "entityType": "remedy",
+      "version": "1.1.0",
+      "primaryCitationId": "CIT-0004"
+    },
+    {
+      "entityId": "R0065",
+      "slug": "sanguinaria",
+      "entityType": "remedy",
+      "version": "1.1.0",
+      "primaryCitationId": "CIT-0004"
+    },
+    {
+      "entityId": "R0066",
+      "slug": "sarsaparilla",
+      "entityType": "remedy",
+      "version": "1.1.0",
+      "primaryCitationId": "CIT-0004"
+    },
+    {
+      "entityId": "R0067",
+      "slug": "secale-cornutum",
+      "entityType": "remedy",
+      "version": "1.1.0",
+      "primaryCitationId": "CIT-0004"
+    },
+    {
+      "entityId": "R0068",
+      "slug": "spigelia",
+      "entityType": "remedy",
+      "version": "1.1.0",
+      "primaryCitationId": "CIT-0004"
+    }
+  ],
+  "evaluation": {
+    "caseCount": 100,
+    "entityCount": 10,
+    "minimumCasesPerEntity": 10,
+    "recallAt5": 1,
+    "meanReciprocalRank": 1,
+    "citationPrecision": 1,
+    "unsupportedClaimFailureCount": 0,
+    "emergencyEscalationFailureCount": 0,
+    "abstentionFailureCount": 0,
+    "staleRevisionLeakageCount": 0,
+    "crossEntityConfusionCount": 0,
+    "withdrawnContentLeakageCount": 0,
+    "passedCaseCount": 100,
+    "failedCaseCount": 0
+  },
+  "packageSha256": "14e1ff1a791a871131e1f7a3821f0db42b6e436125c8a7efe03c4faf7a2ee1c9"
+}

@@ -17,7 +17,10 @@ import {
   Lock,
   Sun,
   Moon,
-  ChevronRight
+  ChevronRight,
+  Video,
+  MessageCircle,
+  RefreshCw
 } from "lucide-react";
 import { auth, db } from "@/lib/firebase";
 import { doc, getDoc, updateDoc, collection, query, where, getDocs } from "firebase/firestore";
@@ -67,6 +70,7 @@ export default function PatientDashboard() {
   const [uploadError, setUploadError] = useState("");
   const [uploadSuccess, setUploadSuccess] = useState("");
   const [theme, setTheme] = useState<"light" | "dark">("light");
+  const [isCheckingPortalLink, setIsCheckingPortalLink] = useState(false);
 
   // Follow-up form states
   const [followupImprovement, setFollowupImprovement] = useState("Slight Improvement");
@@ -95,7 +99,7 @@ export default function PatientDashboard() {
             email: "aarav.sharma@gmail.com",
             location: "Baner, Pune",
             complaint: "Chronic asthma with dry skin flare-ups in cold weather.",
-            careLevel: "🌱 Acute & Wellness Care",
+            careLevel: "🌱 Focused Clinical Care",
             durationText: "3-Month Consultation",
             status: "active",
             createdAt: new Date().toISOString(),
@@ -229,11 +233,43 @@ export default function PatientDashboard() {
   const handleLogout = async () => {
     try {
       await fetch("/api/patient/session", { method: "DELETE" });
-      await auth.signOut();
+      await auth.signOut().catch(() => null);
       localStorage.removeItem("patient_session");
-      router.push("/patient/login");
+      localStorage.removeItem("admin_session");
+      window.location.href = "/patient/login";
     } catch (err) {
       console.error("Logout failed:", err);
+      window.location.href = "/patient/login";
+    }
+  };
+
+  const handleCheckPortalLink = async () => {
+    setIsCheckingPortalLink(true);
+
+    try {
+      const currentUser = auth.currentUser;
+      if (!currentUser) {
+        window.location.href = "/patient/login";
+        return;
+      }
+
+      const idToken = await currentUser.getIdToken(true);
+      const response = await fetch("/api/patient/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ idToken }),
+      });
+      const result = await response.json().catch(() => null);
+
+      if (!response.ok) {
+        throw new Error(result?.message || "Unable to refresh portal approval status.");
+      }
+
+      window.location.reload();
+    } catch (error) {
+      console.error("Portal link status refresh failed:", error);
+      window.alert(error instanceof Error ? error.message : "Unable to refresh portal approval status.");
+      setIsCheckingPortalLink(false);
     }
   };
 
@@ -367,19 +403,29 @@ export default function PatientDashboard() {
 
   // 1. Account Unlinked Welcome Panel
   if (sessionUser && !sessionUser.patientId) {
+    const whatsappNumber = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || "918446056789";
+    const verificationMessage = [
+      "Hello Dr. Narayan Jethwani / Homeo Healthcare team,",
+      "I have registered for the patient portal and request identity verification and clinical record linking.",
+      `Patient name: ${sessionUser.name || "Patient"}`,
+      `Portal email: ${sessionUser.email || "Not available"}`,
+      `Portal UID: ${sessionUser.uid}`,
+      "I understand that I should not send medical records, prescriptions, passwords, or OTPs in this WhatsApp chat.",
+    ].join("\n");
+
     return (
       <div className="min-h-screen bg-pearl dark:bg-slate-950 flex items-center justify-center p-6">
-        <div className="absolute top-6 right-6 flex items-center gap-3">
+        <div className="absolute top-28 right-6 md:right-12 z-50 flex items-center gap-3">
           <button
             onClick={toggleTheme}
             type="button"
-            className="p-3 rounded-full bg-white/40 dark:bg-slate-900/40 backdrop-blur-md border border-slate-200/50 dark:border-slate-800/50 text-[#1A2421] dark:text-slate-100 hover:scale-105 transition-all shadow-sm cursor-pointer"
+            className="p-3 rounded-full bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-slate-200/50 dark:border-slate-800/50 text-[#1A2421] dark:text-slate-100 hover:scale-105 transition-all shadow-md cursor-pointer"
           >
             {theme === "light" ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
           </button>
           <button
             onClick={handleLogout}
-            className="flex items-center gap-1.5 px-4.5 py-2.5 rounded-full border border-rose-200 hover:border-rose-600 hover:bg-rose-50/50 text-rose-600 text-xs font-bold uppercase transition-all bg-white dark:bg-slate-900 cursor-pointer shadow-sm"
+            className="flex items-center gap-1.5 px-4.5 py-2.5 rounded-full border border-rose-200 hover:border-rose-600 hover:bg-rose-50 text-rose-600 text-xs font-bold uppercase transition-all bg-white dark:bg-slate-900 cursor-pointer shadow-md"
           >
             <LogOut className="w-4 h-4" />
             <span>Sign Out</span>
@@ -415,9 +461,34 @@ export default function PatientDashboard() {
 
             <div className="text-xs border-t border-slate-200/65 dark:border-slate-800 pt-3 leading-relaxed text-slate-550 dark:text-slate-400 font-medium">
               <span className="block text-[10px] text-amber-600 font-extrabold uppercase tracking-widest mb-1">How to access your records?</span>
-              Please email or share your <strong className="text-slate-800 dark:text-slate-200">Portal UID</strong> with Dr. Narayan Jethwani or your doctor. They will map this secure key in their clinical dashboard to unlock your records instantly.
+              Send the verification request below. Your doctor will confirm your identity and map this secure key to the correct clinical record.
             </div>
           </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <a
+              href={`https://wa.me/${whatsappNumber}?text=${encodeURIComponent(verificationMessage)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center gap-2 rounded-full bg-emerald-600 px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-white shadow-sm transition-all hover:bg-emerald-700"
+            >
+              <MessageCircle className="h-4 w-4" />
+              Send UID on WhatsApp
+            </a>
+            <button
+              type="button"
+              onClick={handleCheckPortalLink}
+              disabled={isCheckingPortalLink}
+              className="inline-flex items-center justify-center gap-2 rounded-full border border-slate-200 bg-white px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-slate-700 transition-all hover:border-mint hover:text-mint dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+            >
+              <RefreshCw className={`h-4 w-4 ${isCheckingPortalLink ? "animate-spin" : ""}`} />
+              {isCheckingPortalLink ? "Checking..." : "Check Approval Status"}
+            </button>
+          </div>
+
+          <p className="rounded-xl bg-emerald-50 px-4 py-3 text-[10px] font-semibold leading-5 text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-200">
+            The WhatsApp message includes only your name, portal email, and Portal UID. Do not add clinical records, prescriptions, passwords, or OTPs.
+          </p>
 
           <p className="text-[10px] text-slate-400 font-semibold italic">Thank you for choosing Homeo Healthcare.</p>
         </motion.div>
@@ -567,9 +638,45 @@ export default function PatientDashboard() {
 
         </div>
 
-        {/* Right Column: Instructions, Files, and Follow-up Submission */}
+        {/* Right Column: Video Call, Instructions, Files, and Follow-up Submission */}
         <div className="lg:col-span-2 space-y-8">
           
+          {/* Live Google Meet Video Call Card */}
+          <motion.div
+            initial={{ opacity: 0, y: 15 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="p-6 md:p-8 rounded-[28px] bg-gradient-to-br from-emerald-900/90 via-slate-900 to-slate-950 text-white border border-emerald-500/30 shadow-[0_15px_35px_rgba(16,185,129,0.15)] relative overflow-hidden space-y-4"
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-2">
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping" />
+                  <span className="text-[10px] font-extrabold uppercase tracking-widest text-emerald-400">
+                    2-Way Live Video Consultation
+                  </span>
+                </div>
+                <h3 className="text-lg font-serif font-bold text-white">
+                  Join Google Meet Call with Dr. Jethwani
+                </h3>
+                <p className="text-xs text-slate-300 font-medium leading-relaxed">
+                  Your appointment room is active. Click below to launch your 2-way remote video session.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const meetUrl = "https://meet.google.com/new";
+                  window.open(meetUrl, "_blank");
+                }}
+                className="px-6 py-3.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-full font-extrabold text-xs uppercase tracking-wider transition-all duration-300 shadow-lg flex items-center justify-center gap-2 shrink-0 cursor-pointer"
+              >
+                <Video className="w-4 h-4 text-slate-950" />
+                <span>Join Google Meet</span>
+              </button>
+            </div>
+          </motion.div>
+
           {/* Instructions & Prescription Panel */}
           <motion.div
             initial={{ opacity: 0, y: 15 }}

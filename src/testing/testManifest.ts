@@ -24,6 +24,46 @@ export interface TestSuiteManifestEntry {
 
 export const TEST_SUITE_MANIFEST: TestSuiteManifestEntry[] = [
   {
+    "path": "tests/anatomyAssetSelection.test.tsx",
+    "status": "quarantined",
+    "ownerArea": "medical-academy",
+    "testLayer": "integration",
+    "reason": "Anatomy registry and GLB asset selection coverage requires the dedicated Vitest jsdom runner",
+    "risk": "low",
+    "trackingIssue": "QUARANTINE-TESTS-ANATOMYASSETSELECTION-TEST-TSX",
+    "owner": "medical-academy",
+    "lastExecutionResult": "89 tests passing via npm run test:anatomy",
+    "plannedResolution": "Execute via npm run test:anatomy (Vitest/jsdom)"
+  },
+  {
+    "path": "tests/medicalAcademyLiterature.test.ts",
+    "status": "active",
+    "ownerArea": "medical-academy",
+    "testLayer": "security",
+    "reason": "Validates bounded PubMed retrieval, citation normalization, DOI allowlisting, input handling, and same-origin route enforcement"
+  },
+  {
+    "path": "tests/patientPortalLinking.test.ts",
+    "status": "active",
+    "ownerArea": "access-governance",
+    "testLayer": "security",
+    "reason": "Validates pending patient portal registration discovery, email-based candidate suggestions, practitioner patient-scope enforcement, approval mapping, versioned link records, audit events, and queue removal after approval"
+  },
+  {
+    "path": "tests/doctorAccessRequest.test.ts",
+    "status": "active",
+    "ownerArea": "access-governance",
+    "testLayer": "security",
+    "reason": "Validates public doctor access request input boundaries, anti-automation field, same-site enforcement, throttling, pending-verification persistence, duplicate refresh, and prohibition on role activation"
+  },
+  {
+    "path": "tests/indiaLocations.test.ts",
+    "status": "active",
+    "ownerArea": "clinical-intake",
+    "testLayer": "unit",
+    "reason": "Validates the governed India state and city selectors, Pune-to-Maharashtra resolution, state filtering, and duplicate city disambiguation"
+  },
+  {
     "path": "tests/adminProxySecurity.test.ts",
     "status": "active",
     "ownerArea": "admin-security",
@@ -31,11 +71,112 @@ export const TEST_SUITE_MANIFEST: TestSuiteManifestEntry[] = [
     "reason": "Validates Next.js 16 admin proxy request gate, session verification, exact route matching, 401 API responses, and fail-closed secret requirements"
   },
   {
+    "path": "tests/consultationWorkspace.test.tsx",
+    "status": "quarantined",
+    "ownerArea": "clinical-ehr",
+    "testLayer": "unit",
+    "reason": "UI component rendering test requiring Vitest jsdom React Testing Library runner",
+    "risk": "low",
+    "trackingIssue": "QUARANTINE-TESTS-CONSULTATIONWORKSPACE-TEST-TSX",
+    "plannedResolution": "Execute via npm run test:ui (Vitest/jsdom)"
+  },
+  {
+    "path": "tests/consultationMateriaMedicaIntegration.test.ts",
+    "status": "active",
+    "ownerArea": "clinical-ehr",
+    "testLayer": "integration",
+    "reason": "Validates consultation remedy alias resolution, governed remedy content, verified citations, local Materia Medica corpus passage loading, source selection, and traversal rejection"
+  },
+  {
+    "path": "tests/telemedicineSession.test.ts",
+    "status": "active",
+    "ownerArea": "clinical-ehr",
+    "testLayer": "unit",
+    "reason": "Validates Phase 3 Telemedicine media error normalization, safe device enumeration, and elapsed time formatting"
+  },
+  {
+    "path": "tests/consultation/remedyScoring.test.ts",
+    "status": "active",
+    "ownerArea": "clinical-ehr",
+    "testLayer": "unit",
+    "reason": "Validates Phase 4 deterministic remedy totality scoring, snapshot hashing, characteristic multipliers, and tie-breaking"
+  },
+  {
+    "path": "tests/consultation/clinicalSafety.test.ts",
+    "status": "active",
+    "ownerArea": "clinical-ehr",
+    "testLayer": "unit",
+    "reason": "Validates Phase 4 governed emergency red-flag safety triage and clinician disposition workflows"
+  },
+  {
+    "path": "tests/consultation/prescriptionValidation.test.ts",
+    "status": "active",
+    "ownerArea": "clinical-ehr",
+    "testLayer": "unit",
+    "reason": "Validates Phase 5 pure digital prescription validation, outcome-dependent validation, and guarded completion readiness"
+  },
+  {
+    "path": "tests/consultation/guardedCompletion.test.ts",
+    "status": "active",
+    "ownerArea": "clinical-ehr",
+    "testLayer": "unit",
+    "reason": "Validates Phase 5 idempotent consultation completion, version increment, and audit logging"
+  },
+  {
+    "path": "tests/consultation/prescriptionImmutability.test.ts",
+    "status": "active",
+    "ownerArea": "clinical-ehr",
+    "testLayer": "unit",
+    "reason": "Validates Phase 5 prescription revision immutability, amendment linkage, and decoupled pharmacy dispatch status"
+  },
+  {
+    "path": "tests/consultation/prescription-pdf.test.ts",
+    "status": "active",
+    "ownerArea": "clinical-ehr",
+    "testLayer": "unit",
+    "reason": "Validates Phase 6 server-only PDF rendering, byte stream format, and SHA-256 checksum generation"
+  },
+  {
+    "path": "tests/consultation/clinical-document-checksum.test.ts",
+    "status": "active",
+    "ownerArea": "clinical-ehr",
+    "testLayer": "unit",
+    "reason": "Validates Phase 6 document record integrity, SHA-256 byte verification on retrieval, and quarantine on checksum mismatch"
+  },
+  {
+    "path": "tests/consultation/deep-authorization.test.ts",
+    "status": "active",
+    "ownerArea": "clinical-ehr",
+    "testLayer": "unit",
+    "reason": "Validates Phase 6 multi-role deep authorization matrix and non-enumerating 404 response on unauthorized document retrieval"
+  },
+  {
+    "path": "tests/consultation/durable-idempotency.test.ts",
+    "status": "active",
+    "ownerArea": "clinical-ehr",
+    "testLayer": "unit",
+    "reason": "Validates Phase 6 compound idempotency keys (actor:op:consultation:key), request hash normalization, and payload mismatch rejection"
+  },
+  {
+    "path": "tests/consultation/clinical-uat-scenarios.test.ts",
+    "status": "active",
+    "ownerArea": "clinical-ehr",
+    "testLayer": "unit",
+    "reason": "Validates Phase 6 automated clinical UAT workflow scenarios covering all 10 standard clinical outcomes and failure paths"
+  },
+  {
     "path": "tests/clinicalCareSimulator.test.ts",
     "status": "active",
     "ownerArea": "commerce-pricing",
     "testLayer": "unit",
     "reason": "Validates physician care recommendations, safety gates, pathway overrides, and itemized quotation calculations"
+  },
+  {
+    "path": "tests/intakeClinicalSafety.test.ts",
+    "status": "active",
+    "ownerArea": "clinical-intake",
+    "testLayer": "unit",
+    "reason": "Validates the intake completeness gate, medication and allergy review requirements, and red-flag quotation blocking"
   },
   {
     "path": "tests/clinicalQuotationPdf.test.ts",
@@ -57,6 +198,20 @@ export const TEST_SUITE_MANIFEST: TestSuiteManifestEntry[] = [
     "ownerArea": "commerce-pricing",
     "testLayer": "unit",
     "reason": "Validates care pathway prices, durations, add-ons, and legacy mapping"
+  },
+  {
+    "path": "tests/careFeeCalculator.test.ts",
+    "status": "active",
+    "ownerArea": "commerce-pricing",
+    "testLayer": "unit",
+    "reason": "Validates care fee card calculations, organ system groupings, and multi-concern rates"
+  },
+  {
+    "path": "tests/metaSocialSecurity.test.ts",
+    "status": "active",
+    "ownerArea": "access-governance",
+    "testLayer": "security",
+    "reason": "Validates Meta OAuth state encryption, token refresh security, and social publishing permissions"
   },
   {
     "path": "tests/specialtyAssessmentPricing.test.ts",
@@ -134,39 +289,24 @@ export const TEST_SUITE_MANIFEST: TestSuiteManifestEntry[] = [
   },
   {
     "path": "src/features/repertory/__tests__/clinicalRepertorizationEngine.test.ts",
-    "status": "quarantined",
-    "ownerArea": "legacy-repertory",
+    "status": "active",
+    "ownerArea": "feature-unit",
     "testLayer": "unit",
-    "reason": "Legacy repertory engine test targeted for Phase 3 clinical refactoring",
-    "risk": "medium",
-    "trackingIssue": "QUARANTINE-SRC-FEATURES-REPERTORY---TESTS---CLINICALREPERTORIZATIONENGINE-TEST-TS",
-    "owner": "platform-engineering",
-    "lastExecutionResult": "Legacy assertion mismatch",
-    "plannedResolution": "Refactor engine assertions in Phase 3"
+    "reason": "Active passing Node test suite with auditable weighted-grade contributions"
   },
   {
     "path": "src/features/repertory/__tests__/clinicalRubricIntelligence.test.ts",
-    "status": "quarantined",
-    "ownerArea": "legacy-repertory",
+    "status": "active",
+    "ownerArea": "feature-unit",
     "testLayer": "unit",
-    "reason": "Legacy repertory engine test targeted for Phase 3 clinical refactoring",
-    "risk": "medium",
-    "trackingIssue": "QUARANTINE-SRC-FEATURES-REPERTORY---TESTS---CLINICALRUBRICINTELLIGENCE-TEST-TS",
-    "owner": "platform-engineering",
-    "lastExecutionResult": "Legacy assertion mismatch",
-    "plannedResolution": "Refactor engine assertions in Phase 3"
+    "reason": "Active passing Node test suite with explicit cross-reference precedence"
   },
   {
     "path": "src/features/repertory/__tests__/clinicalSearchEngine.test.ts",
-    "status": "quarantined",
-    "ownerArea": "legacy-repertory",
+    "status": "active",
+    "ownerArea": "feature-unit",
     "testLayer": "unit",
-    "reason": "Legacy repertory engine test targeted for Phase 3 clinical refactoring",
-    "risk": "medium",
-    "trackingIssue": "QUARANTINE-SRC-FEATURES-REPERTORY---TESTS---CLINICALSEARCHENGINE-TEST-TS",
-    "owner": "platform-engineering",
-    "lastExecutionResult": "Legacy assertion mismatch",
-    "plannedResolution": "Refactor engine assertions in Phase 3"
+    "reason": "Active passing Node test suite with clinically bounded synonym expansion"
   },
   {
     "path": "src/features/repertory/__tests__/clinicalSearchShadow.test.ts",
@@ -1477,5 +1617,157 @@ export const TEST_SUITE_MANIFEST: TestSuiteManifestEntry[] = [
     "ownerArea": "knowledge-expansion",
     "testLayer": "governance",
     "reason": "M12 KEP-5 Polycrest & Key Remedy Coverage Wave 4 (10 major key remedies - R0035, R0036, R0039, R0040, R0042, R0044, R0045, R0048, R0049, R0054) v1.1.0 upgrades, 50 draft graph proposals, 100-case offline evaluation with 20 negative controls, toxicology/safety boundaries, and program completion authorization boundary"
+  },
+  {
+    "path": "tests/knowledgeKEP6KeyRemediesWave5.test.ts",
+    "status": "active",
+    "ownerArea": "knowledge-expansion",
+    "testLayer": "governance",
+    "reason": "M13 KEP-6 Remedy Coverage Wave 5 (10 major key remedies - R0046, R0047, R0050, R0051, R0052, R0053, R0055, R0056, R0057, R0058) v1.1.0 upgrades, 50 draft graph proposals, 100-case offline evaluation with 20 negative controls, toxicology/safety boundaries, and human wave promotion authorization boundary"
+  },
+  {
+    "path": "tests/knowledgeKEP6KeyRemediesWave6.test.ts",
+    "status": "active",
+    "ownerArea": "knowledge-expansion",
+    "testLayer": "governance",
+    "reason": "M14 KEP-6 Remedy Coverage Wave 6 (10 major key remedies - R0059, R0060, R0061, R0062, R0063, R0064, R0065, R0066, R0067, R0068) v1.1.0 upgrades, 50 draft graph proposals, 100-case offline evaluation with 20 negative controls, toxicology/safety boundaries, and human wave promotion authorization boundary"
+  },
+  {
+    "path": "tests/knowledgeKEP6KeyRemediesWave7.test.ts",
+    "status": "active",
+    "ownerArea": "knowledge-expansion",
+    "testLayer": "governance",
+    "reason": "M15 KEP-6 Remedy Coverage Wave 7 (10 major key remedies - R0069, R0070, R0071, R0072, R0073, R0074, R0075, R0076, R0077, R0078) v1.1.0 upgrades, 50 draft graph proposals, 100-case offline evaluation with 20 negative controls, toxicology/safety boundaries, and human wave promotion authorization boundary"
+  },
+  {
+    "path": "tests/knowledgeKEP7DiseaseWave1.test.ts",
+    "status": "active",
+    "ownerArea": "knowledge-expansion",
+    "testLayer": "governance",
+    "reason": "M16 KEP-7 Disease Coverage Wave 1 (10 major diseases - D0003, D0018, D0023, D0026, D0030, D0032, D0040, D0041, D0043, D0049) v1.1.0 upgrades, 50 draft graph proposals, 100-case offline evaluation with 20 negative controls, clinical safety boundaries, and human wave promotion authorization boundary"
+  },
+  {
+    "path": "tests/knowledgeKEP7DiseaseWave2.test.ts",
+    "status": "active",
+    "ownerArea": "knowledge-expansion",
+    "testLayer": "governance",
+    "reason": "M17 KEP-7 Disease Coverage Wave 2 (10 major diseases - D0021, D0024, D0025, D0031, D0042, D0045, D0046, D0047, D0048, D0060) v1.1.0 upgrades, 50 draft graph proposals, 100-case offline evaluation with 20 negative controls, clinical safety boundaries, and human wave promotion authorization boundary"
+  },
+  {
+    "path": "tests/knowledgeKEP7DiseaseWave3.test.ts",
+    "status": "active",
+    "ownerArea": "knowledge-expansion",
+    "testLayer": "governance",
+    "reason": "M18 KEP-7 Disease Coverage Wave 3 (10 major diseases - D0012, D0039, D0054, D0056, D0059, D0062, D0063, D0067, D0070, D0073) v1.1.0 upgrades, 50 draft graph proposals, 100-case offline evaluation with 20 negative controls, clinical safety boundaries, and human wave promotion authorization boundary"
+  },
+  {
+    "path": "tests/knowledgeKEP7DiseaseWave4.test.ts",
+    "status": "active",
+    "ownerArea": "knowledge-expansion",
+    "testLayer": "governance",
+    "reason": "M19 KEP-7 Disease Coverage Wave 4 (10 major diseases - D0037, D0038, D0050, D0052, D0053, D0055, D0058, D0061, D0064, D0065) v1.1.0 upgrades, 50 draft graph proposals, 100-case offline evaluation with 20 negative controls, clinical safety boundaries, and human wave promotion authorization boundary"
+  },
+  {
+    "path": "tests/knowledgeKEP7DiseaseWave5.test.ts",
+    "status": "active",
+    "ownerArea": "knowledge-expansion",
+    "testLayer": "governance",
+    "reason": "M20 KEP-7 Disease Coverage Wave 5 (Final 8 diseases - D0057, D0066, D0068, D0069, D0071, D0072, D0074, D0075) v1.1.0 upgrades completing 100% disease coverage, 40 draft graph proposals, 80-case offline evaluation with 16 negative controls, clinical safety boundaries, and human wave promotion authorization boundary"
+  },
+  {
+    "path": "tests/knowledgeKEP6RemedyWave8.test.ts",
+    "status": "active",
+    "ownerArea": "knowledge-expansion",
+    "testLayer": "governance",
+    "reason": "M21 KEP-6 Remedy Coverage Wave 8 (10 major classical remedies - R0037, R0038, R0041, R0043, R0079, R0098, R0101, R0103, R0104, R0147) v1.1.0 upgrades, 50 draft graph proposals, 100-case offline evaluation with 20 negative controls, clinical safety boundaries, and human wave promotion authorization boundary"
+  },
+  {
+    "path": "tests/knowledgeKEP6RemedyWave9.test.ts",
+    "status": "active",
+    "ownerArea": "knowledge-expansion",
+    "testLayer": "governance",
+    "reason": "M22 KEP-6 Remedy Coverage Wave 9 (10 major classical remedies - R0080, R0081, R0082, R0102, R0108, R0109, R0111, R0112, R0113, R0114) v1.1.0 upgrades, 50 draft graph proposals, 100-case offline evaluation with 20 negative controls, clinical safety boundaries, and human wave promotion authorization boundary"
+  },
+  {
+    "path": "tests/knowledgeKEP6RemedyWave10.test.ts",
+    "status": "active",
+    "ownerArea": "knowledge-expansion",
+    "testLayer": "governance",
+    "reason": "M23 KEP-6 Remedy Coverage Wave 10 (10 major classical remedies - R0083, R0085, R0088, R0091, R0092, R0093, R0094, R0097, R0119, R0135) v1.1.0 upgrades, 50 draft graph proposals, 100-case offline evaluation with 20 negative controls, clinical safety boundaries, and human wave promotion authorization boundary"
+  },
+  {
+    "path": "tests/knowledgeKEP6RemedyWave11.test.ts",
+    "status": "active",
+    "ownerArea": "knowledge-expansion",
+    "testLayer": "governance",
+    "reason": "M24 KEP-6 Remedy Coverage Wave 11 (10 major classical remedies - R0105, R0106, R0107, R0110, R0115, R0116, R0117, R0118, R0120, R0121) v1.1.0 upgrades, 50 draft graph proposals, 100-case offline evaluation with 20 negative controls, clinical safety boundaries, and human wave promotion authorization boundary"
+  },
+  {
+    "path": "tests/knowledgeKEP6RemedyWave12.test.ts",
+    "status": "active",
+    "ownerArea": "knowledge-expansion",
+    "testLayer": "governance",
+    "reason": "M25 KEP-6 Remedy Coverage Wave 12 (10 major classical remedies - R0122, R0123, R0084, R0124, R0125, R0126, R0127, R0128, R0129, R0130) v1.1.0 upgrades, 50 draft graph proposals, 100-case offline evaluation with 20 negative controls, clinical safety boundaries, and human wave promotion authorization boundary"
+  },
+  {
+    "path": "tests/knowledgeKEP6RemedyWave13.test.ts",
+    "status": "active",
+    "ownerArea": "knowledge-expansion",
+    "testLayer": "governance",
+    "reason": "M26 KEP-6 Remedy Coverage Wave 13 (10 major classical remedies - R0089, R0131, R0132, R0090, R0134, R0133, R0095, R0096, R0137, R0136) v1.1.0 upgrades, 50 draft graph proposals, 100-case offline evaluation with 20 negative controls, clinical safety boundaries, and human wave promotion authorization boundary"
+  },
+  {
+    "path": "tests/knowledgeKEP6RemedyWave14.test.ts",
+    "status": "active",
+    "ownerArea": "knowledge-expansion",
+    "testLayer": "governance",
+    "reason": "M27 KEP-6 Remedy Coverage Wave 14 (10 major classical remedies - R0138, R0139, R0140, R0141, R0142, R0143, R0099, R0034, R0144, R0100) v1.1.0 upgrades, 50 draft graph proposals, 100-case offline evaluation with 20 negative controls, clinical safety boundaries, and human wave promotion authorization boundary"
+  },
+  {
+    "path": "tests/knowledgeKEP6RemedyWave15.test.ts",
+    "status": "active",
+    "ownerArea": "knowledge-expansion",
+    "testLayer": "governance",
+    "reason": "M28 KEP-6 Remedy Coverage Wave 15 (Final 7 classical remedies - R0086, R0087, R0145, R0146, R0148, R0149, R0150) v1.1.0 upgrades, 35 draft graph proposals, 70-case offline evaluation with 14 negative controls, clinical safety boundaries, and 100% complete classical remedy governance closure"
+  },
+  {
+    "path": "tests/knowledgeKEP7RelationshipGovernanceM29.test.ts",
+    "status": "active",
+    "ownerArea": "knowledge-expansion",
+    "testLayer": "governance",
+    "reason": "M29 KEP-7 Relationship Governance & Activation Foundation, formal lifecycle (draft->under_review->approved/rejected->governed), fail-closed contract (governed != pub != rag), 35 M28 proposal adjudication, graph integrity, and 8-dimension offline evaluation"
+  },
+  {
+    "path": "tests/knowledgeKEP7RagRetrievalEvaluationM30.test.ts",
+    "status": "active",
+    "ownerArea": "knowledge-expansion",
+    "testLayer": "governance",
+    "reason": "M30 KEP-7 Governed RAG Eligibility & Pilot Retrieval Evaluation, controlled 6-entity flagship cohort, individual preflight gates, governed retrieval adapter, grounding explainer, and zero-tolerance safety and forbidden-knowledge leakage gates"
+  },
+  {
+    "path": "tests/softLaunchManualPayment.test.ts",
+    "status": "active",
+    "ownerArea": "commerce-pricing",
+    "testLayer": "unit",
+    "reason": "Validates v1.0 simplified soft launch without payment gateway: PAYMENT_GATEWAY_ENABLED=false, manual payment workflow, integer paise verification, duplicate reference detection, immutable reversal events, patient status write prohibition, and governed care activation rules"
+  },
+  {
+    "path": "tests/storeClinicalCare.test.tsx",
+    "status": "active",
+    "ownerArea": "commerce-pricing",
+    "testLayer": "unit",
+    "reason": "Validates isolated /store Clinical Care Page Upgrade: STORE_CLINICAL_CARE_V1_ENABLED=true, patient-facing care names (Focused, Integrated, Complex, Advanced), governed continuity rates across 1/2/4/8/12 week durations, concise 4-step patient intake journey, DTO sanitization, included homeopathic medicines, emergency notice, and zero payment triggers"
+  },
+  {
+    "path": "tests/storeCarePatientExperience.test.tsx",
+    "status": "quarantined",
+    "ownerArea": "commerce-pricing",
+    "testLayer": "integration",
+    "reason": "Patient-facing Store interaction coverage requires the dedicated Vitest jsdom React Testing Library runner",
+    "risk": "low",
+    "trackingIssue": "QUARANTINE-TESTS-STORECAREPATIENTEXPERIENCE-TEST-TSX",
+    "owner": "commerce-pricing",
+    "lastExecutionResult": "6 tests passing via npm run test:ui",
+    "plannedResolution": "Execute via npm run test:ui (Vitest/jsdom)"
   }
 ];

@@ -1,6 +1,10 @@
 import { google } from "googleapis";
-import { getCareLevelDisplayNameWithIcon } from "./pricingConfig";
 import { CLINIC_BRAND_NAME, CLINIC_LOGO_PUBLIC_URL } from "./clinicBranding";
+import {
+  buildClinicalSheetTreatmentPlanValues,
+  type ClinicalSheetPlanBreakdown,
+  type ClinicalSheetTreatmentPlanData,
+} from "./clinicalSheetTreatmentPlan";
 
 
 function getDoctorEmails(): string[] {
@@ -253,8 +257,52 @@ export interface PatientIntakeData {
   concessionApplied?: string;
   overridePrice?: number;
   medicineAddons?: number;
+  planConfirmed?: boolean;
+  planBreakdown?: ClinicalSheetPlanBreakdown;
   date?: string;
   slot?: string;
+}
+
+function toClinicalSheetTreatmentPlanData(data: PatientIntakeData): ClinicalSheetTreatmentPlanData {
+  return {
+    patientId: data.id,
+    patientName: data.name,
+    careLevel: data.careLevel,
+    billingCycle: data.billingCycle,
+    durationValue: data.durationValue,
+    conditionsCount: data.conditionsCount,
+    concessionApplied: data.concessionApplied,
+    overridePrice: data.overridePrice,
+    medicineAddons: data.medicineAddons,
+    receivedAmount: data.receivedAmount,
+    finalPrice: data.finalPrice,
+    planConfirmed: data.planConfirmed !== false,
+    confirmedDate: data.date,
+    breakdown: data.planBreakdown,
+  };
+}
+
+export async function syncTreatmentPlanToClinicalSheet(spreadsheetId: string, data: ClinicalSheetTreatmentPlanData): Promise<void> {
+  const auth = getGoogleAuth();
+  if (!auth || !spreadsheetId || spreadsheetId === "mock-sheet-id") return;
+
+  const sheets = google.sheets({ version: "v4", auth });
+  const values = buildClinicalSheetTreatmentPlanValues(data);
+  await sheets.spreadsheets.values.batchUpdate({
+    spreadsheetId,
+    requestBody: {
+      valueInputOption: "USER_ENTERED",
+      data: [
+        { range: "'Treatment Planner'!A4:G4", values: [values.plannerRow] },
+        { range: "'Treatment Planner'!A8:C15", values: values.breakdownRows },
+        { range: "'Treatment Planner'!B16", values: [[values.amountReceived]] },
+        { range: "'Treatment Planner'!A17:C17", values: [values.balanceRow] },
+        { range: "'Treatment Planner'!A19:B19", values: [values.summaryRow] },
+        { range: "'Finance'!A4:E4", values: [[values.financeSummary.billed, "", values.financeSummary.received, "", values.financeSummary.balance]] },
+        { range: "'Finance'!A9:H9", values: [values.financeRow] },
+      ],
+    },
+  });
 }
 
 /**
@@ -431,19 +479,39 @@ export async function createPatientClinicalSheet(
     let newSheetId = "";
     let newSheetUrl = "";
 
+    let isTemplateCopied = false;
+
     if (TEMPLATE_SHEET_ID) {
       // 1. Copy the template clinical sheet
-      const response = await drive.files.copy({
-        fileId: TEMPLATE_SHEET_ID,
-        requestBody: {
-          name: `${data.name} - Clinical Record`,
-          parents: [folderId]
-        },
-        fields: "id,webViewLink",
-        supportsAllDrives: true
-      });
-      newSheetId = response.data.id || "";
-      newSheetUrl = response.data.webViewLink || (newSheetId ? `https://docs.google.com/spreadsheets/d/${newSheetId}/edit` : "");
+      try {
+        const response = await drive.files.copy({
+          fileId: TEMPLATE_SHEET_ID,
+          requestBody: {
+            name: `${data.name} - Clinical Record`,
+            parents: [folderId]
+          },
+          fields: "id,webViewLink",
+          supportsAllDrives: true
+        });
+        newSheetId = response.data.id || "";
+        newSheetUrl = response.data.webViewLink || (newSheetId ? `https://docs.google.com/spreadsheets/d/${newSheetId}/edit` : "");
+        if (newSheetId) {
+          isTemplateCopied = true;
+        }
+      } catch (templateCopyError) {
+        console.warn("Template sheet copy failed or unshared, falling back to fresh sheet creation:", templateCopyError);
+        const response = await drive.files.create({
+          requestBody: {
+            name: `${data.name} - Clinical Record`,
+            mimeType: "application/vnd.google-apps.spreadsheet",
+            parents: [folderId]
+          },
+          fields: "id,webViewLink",
+          supportsAllDrives: true
+        });
+        newSheetId = response.data.id || "";
+        newSheetUrl = response.data.webViewLink || (newSheetId ? `https://docs.google.com/spreadsheets/d/${newSheetId}/edit` : "");
+      }
     } else {
       // Create a brand new empty Google Sheet inside the folder
       const response = await drive.files.create({
@@ -493,26 +561,12 @@ export async function createPatientClinicalSheet(
               : "Self-Arranged Pickup (Baner Clinic, Pune)")
         : `${data.city}, ${data.state}, ${data.country}`;
 
-      if (TEMPLATE_SHEET_ID) {
+      if (isTemplateCopied) {
         // If template sheet exists, write to standard template tabs
         try {
           const today = new Date().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" });
 
-          // Normalize and map inputs to align with mock and premium options
-          const resolvedCareLevel = getCareLevelDisplayNameWithIcon(data.careLevel || "focused");
-
-          const rawCycle = data.billingCycle ? data.billingCycle.toLowerCase().trim() : "";
-          const resolvedBillingCycle = rawCycle === "weekly" ? "Weekly" : "Monthly";
-
-          const rawConcession = data.concessionApplied ? data.concessionApplied.toLowerCase().trim() : "";
-          let resolvedConcession = "None";
-          if (rawConcession.includes("senior")) {
-            resolvedConcession = "Senior 15%";
-          } else if (rawConcession.includes("socio") || rawConcession.includes("compassionate")) {
-            resolvedConcession = "Socio-Economic 30%";
-          } else if (rawConcession.includes("override") || rawConcession.includes("special")) {
-            resolvedConcession = "Special Clinical Concession";
-          }
+          const planSheetValues = buildClinicalSheetTreatmentPlanValues(toClinicalSheetTreatmentPlanData(data));
 
           await sheets.spreadsheets.values.batchUpdate({
             spreadsheetId: newSheetId,
@@ -530,7 +584,7 @@ export async function createPatientClinicalSheet(
                 {
                   range: "'Dashboard'!B9",
                   values: [
-                    [data.careLevel.toLowerCase().includes("acute") ? "Acute" : "Chronic"]
+                    [planSheetValues.hasPlan ? (data.careLevel.toLowerCase().includes("acute") ? "Acute" : "Chronic") : ""]
                   ]
                 },
                 {
@@ -554,46 +608,31 @@ export async function createPatientClinicalSheet(
                 },
                 {
                   range: "'Treatment Planner'!A4:G4",
-                  values: [
-                    [resolvedCareLevel, resolvedBillingCycle, data.durationValue || 1, data.conditionsCount || 1, resolvedConcession, data.overridePrice || 0, data.medicineAddons || 0]
-                  ]
+                  values: [planSheetValues.plannerRow]
                 },
                 {
                   range: "'Treatment Planner'!A8:C15",
-                  values: [
-                    ["Care Rate", `=IF(ISNUMBER(SEARCH("Complete", A4)), IF(B4="Weekly", 10000, 40000), IF(ISNUMBER(SEARCH("Records", A4)), 3000, IF(ISNUMBER(SEARCH("Priority", A4)), IF(B4="Weekly", 2000, 8000), IF(ISNUMBER(SEARCH("Advanced Constitutional", A4)), IF(B4="Weekly", 5000, 20000), IF(ISNUMBER(SEARCH("Constitutional", A4)), IF(B4="Weekly", 3000, 12000), IF(OR(ISNUMBER(SEARCH("Wellness", A4)), ISNUMBER(SEARCH("Acute", A4))), IF(B4="Weekly", 2000, 8000), 0))))))`, "Rate from the synchronized care pathway"],
-                    ["Scope Adjustment", 0, "No automatic per-symptom or per-condition charge"],
-                    ["Care Period Total", "=B8*C4", "Care rate multiplied by selected duration"],
-                    ["Physician Scope Review", 0, "Any physician-recommended scope change requires patient approval"],
-                    ["Assessment Add-ons", 0, "Records review or acute support is added only when selected"],
-                    ["Clinical Concession Amount", `=IF(ISNUMBER(SEARCH("Senior", E4)), B10*0.15, IF(ISNUMBER(SEARCH("Socio", E4)), B10*0.30, IF(OR(ISNUMBER(SEARCH("Override", E4)), ISNUMBER(SEARCH("Special", E4))), MAX(0, B10-F4), 0)))`, "Internal compassionate, senior, or approved override concession"],
-                    ["Medicine Add-ons", "=G4", "Medicine charges and dynamic add-on scripts"],
-                    ["Total Program Cost", "=B10+B12-B13+B14", "Fixed care-period total plus selected add-ons"]
-                  ]
+                  values: planSheetValues.breakdownRows
                 },
                 {
                   range: "'Treatment Planner'!B16",
-                  values: [
-                    [data.receivedAmount !== undefined ? data.receivedAmount : data.finalPrice]
-                  ]
+                  values: [[planSheetValues.amountReceived]]
                 },
                 {
                   range: "'Treatment Planner'!A17:C17",
-                  values: [
-                    ["Balance Due", "=B15-B16", "Outstanding dues for this treatment plan"]
-                  ]
+                  values: [planSheetValues.balanceRow]
                 },
                 {
                   range: "'Treatment Planner'!A19:B19",
-                  values: [
-                    ["WhatsApp Care Summary", `="Dear " & 'Case Taking'!B4 & ", thank you for consulting Homeo Healthcare. Your physician-confirmed care pathway is: " & A4 & " for " & C4 & " " & IF(B4="Weekly", IF(C4=1, "week", "weeks"), IF(C4=1, "month", "months")) & IF(E4="None", "", " [" & E4 & "]") & ". Agreed Total: ₹" & TEXT(B15, "#,##0") & ". Balance Due: ₹" & TEXT(B17, "#,##0") & ". Clinic Branch: Homeo Healthcare."`]
-                  ]
+                  values: [planSheetValues.summaryRow]
+                },
+                {
+                  range: "'Finance'!A4:E4",
+                  values: [[planSheetValues.financeSummary.billed, "", planSheetValues.financeSummary.received, "", planSheetValues.financeSummary.balance]]
                 },
                 {
                   range: "'Finance'!A9:H9",
-                  values: [
-                    [today, `${resolvedCareLevel} - Initial Package Setup`, `Tx-Plan-${data.id}`, "='Treatment Planner'!B15", "='Treatment Planner'!B16", "=D9-E9", "UPI", `=IF(F9<=0, "PAID", IF(E9>0, "PARTIALLY PAID", "UNPAID"))`]
-                  ]
+                  values: [planSheetValues.financeRow]
                 },
                 {
                   range: "'Reports & Attachments'!D4:D5",
@@ -803,7 +842,7 @@ export async function createPatientClinicalSheet(
           ["Age / Gender", `${data.age} / ${data.gender}`, "", "Last Visit Date", "=IFERROR(MAX('Follow-Up Tracker'!A4:A), \"N/A\")", "", "Top Totality Remedy", "=INDEX('Repertorization'!B:B, MATCH(\"Rank 1\", 'Repertorization'!A:A, 0)) & \" (\" & INDEX('Repertorization'!D:D, MATCH(\"Rank 1\", 'Repertorization'!A:A, 0)) & \" pts)\""],
           ["Blood Group", "O+ Pos", "", "Next Review", "=IFERROR(INDEX('Follow-Up Tracker'!G:G, MATCH(9.99999999999999E+307, 'Follow-Up Tracker'!A:A)), \"Not Scheduled\")", "", "Miasmatic Summary", "=IFERROR('AI Repertory Lab'!B4, \"Psora\")"],
           ["Clinic Branch", "Baner Clinic", "", "Consulting Doctor", "Dr. Narayan Jethwani", "", "Primary Doctor", "Dr. Narayan Jethwani"],
-          ["Patient Status", data.careLevel.toLowerCase().includes("acute") ? "Acute" : "Chronic", "", "Clinic Branch", "Baner Clinic, Pune", "", "Account Status", "=IF('Finance'!E4<=0, \"Paid\", \"Balance Pending\")"]
+          ["Patient Status", data.planConfirmed === false ? "" : (data.careLevel.toLowerCase().includes("acute") ? "Acute" : "Chronic"), "", "Clinic Branch", "Baner Clinic, Pune", "", "Account Status", "=IF('Finance'!E4=\"\", \"Plan Pending\", IF('Finance'!E4<=0, \"Paid\", \"Balance Pending\"))"]
         ];
 
         // values for Case Taking
@@ -950,43 +989,22 @@ export async function createPatientClinicalSheet(
           ["Rank 3", `=IF(D23>0, INDEX($E$3:$O$3, MATCH(D23, E18:O18, 0)), "N/A")`, "Score", "=IFERROR(LARGE(E18:O18, 3), 0)", "", "", "", "", "", "", "", "", "", "", "", ""]
         ];
 
-        // Normalize and map inputs to align with mock and premium options
-        const resolvedCareLevel = getCareLevelDisplayNameWithIcon(data.careLevel || "focused");
-
-        const rawCycle = data.billingCycle ? data.billingCycle.toLowerCase().trim() : "";
-        const resolvedBillingCycle = rawCycle === "weekly" ? "Weekly" : "Monthly";
-
-        const rawConcession = data.concessionApplied ? data.concessionApplied.toLowerCase().trim() : "";
-        let resolvedConcession = "None";
-        if (rawConcession.includes("senior")) {
-          resolvedConcession = "Senior 15%";
-        } else if (rawConcession.includes("socio") || rawConcession.includes("compassionate")) {
-          resolvedConcession = "Socio-Economic 30%";
-        } else if (rawConcession.includes("override") || rawConcession.includes("special")) {
-          resolvedConcession = "Special Clinical Concession";
-        }
+        const planSheetValues = buildClinicalSheetTreatmentPlanValues(toClinicalSheetTreatmentPlanData(data));
 
         // values for Treatment Planner (adjusted for exact row indices to prevent circular references)
         const plannerValues = [
           ["", "", "", "", "", "", ""],
           ["TREATMENT COMPLEXITY & FINANCIAL PLANNER", "", "", "", "", "", ""],
           ["Care Level", "Billing Cycle", "Duration Value", "Conditions Count", "Concession Applied", "Override Price (₹)", "Medicine Add-ons (₹)"],
-          [resolvedCareLevel, resolvedBillingCycle, data.durationValue || 1, data.conditionsCount || 1, resolvedConcession, data.overridePrice || 0, data.medicineAddons || 0],
+          planSheetValues.plannerRow,
           ["", "", "", "", "", "", ""],
           ["PRICING BREAKDOWN", "", "", "", "", "", ""],
           ["Component", "Rate / Amount (₹)", "Calculation Description", "", "", "", ""],
-          ["Care Rate", `=IF(ISNUMBER(SEARCH("Complete", A4)), IF(B4="Weekly", 10000, 40000), IF(ISNUMBER(SEARCH("Records", A4)), 3000, IF(ISNUMBER(SEARCH("Priority", A4)), IF(B4="Weekly", 2000, 8000), IF(ISNUMBER(SEARCH("Advanced Constitutional", A4)), IF(B4="Weekly", 5000, 20000), IF(ISNUMBER(SEARCH("Constitutional", A4)), IF(B4="Weekly", 3000, 12000), IF(OR(ISNUMBER(SEARCH("Wellness", A4)), ISNUMBER(SEARCH("Acute", A4))), IF(B4="Weekly", 2000, 8000), 0))))))`, "Rate from the synchronized care pathway", "", "", "", ""],
-          ["Scope Adjustment", 0, "No automatic per-symptom or per-condition charge", "", "", "", ""],
-          ["Care Period Total", "=B8*C4", "Care rate multiplied by selected duration", "", "", "", ""],
-          ["Physician Scope Review", 0, "Any physician-recommended scope change requires patient approval", "", "", "", ""],
-          ["Assessment Add-ons", 0, "Records review or acute support is added only when selected", "", "", "", ""],
-          ["Clinical Concession Amount", `=IF(ISNUMBER(SEARCH("Senior", E4)), B10*0.15, IF(ISNUMBER(SEARCH("Socio", E4)), B10*0.30, IF(OR(ISNUMBER(SEARCH("Override", E4)), ISNUMBER(SEARCH("Special", E4))), MAX(0, B10-F4), 0)))`, "Internal compassionate, senior, or approved override concession", "", "", "", ""],
-          ["Medicine Add-ons", "=G4", "Medicine charges and dynamic add-on scripts", "", "", "", ""],
-          ["Total Program Cost", "=B10+B12-B13+B14", "Fixed care-period total plus selected add-ons", "", "", "", ""],
-          ["Amount Received", data.receivedAmount !== undefined ? data.receivedAmount : data.finalPrice, "Amount collected from patient for this plan", "", "", "", ""],
-          ["Balance Due", "=B15-B16", "Outstanding dues for this treatment plan", "", "", "", ""],
+          ...planSheetValues.breakdownRows.map((row) => [...row, "", "", "", ""]),
+          ["Amount Received", planSheetValues.amountReceived, "Amount collected from patient for this plan", "", "", "", ""],
+          [...planSheetValues.balanceRow, "", "", "", ""],
           ["", "", "", "", "", "", ""],
-          ["WhatsApp Care Summary", `="Dear " & 'Case Taking'!B4 & ", thank you for consulting Homeo Healthcare. Your physician-confirmed care pathway is: " & A4 & " for " & C4 & " " & IF(B4="Weekly", IF(C4=1, "week", "weeks"), IF(C4=1, "month", "months")) & IF(E4="None", "", " [" & E4 & "]") & ". Agreed Total: ₹" & TEXT(B15, "#,##0") & ". Balance Due: ₹" & TEXT(B17, "#,##0") & ". Clinic Branch: Homeo Healthcare."`, "", "", "", "", ""]
+          [...planSheetValues.summaryRow, "", "", "", "", ""]
         ];
 
         // values for Finance
@@ -994,13 +1012,13 @@ export async function createPatientClinicalSheet(
           ["", "", "", "", "", "", "", ""],
           ["PATIENT FINANCIAL LEDGER & REVENUE HISTORY", "", "", "", "", "", "", ""],
           ["TOTAL AMOUNT BILLED", "", "TOTAL REVENUE COLLECTED", "", "OUTSTANDING BALANCE", "", "", ""],
-          ["=SUM(D9:D100)", "", "=SUM(E9:E100)", "", "=A4-C4", "", "", ""],
+          [planSheetValues.financeSummary.billed, "", planSheetValues.financeSummary.received, "", planSheetValues.financeSummary.balance, "", "", ""],
           ["INITIAL PLAN + SURCHARGES + ADD-ONS", "", "DIRECT PAYMENTS RECEIVED TILL DATE", "", "REMAINING RECEIVABLE AMOUNTS", "", "", ""],
           ["", "", "", "", "", "", "", ""],
           ["TRANSACTION HISTORY RECORD", "", "", "", "", "", "", ""],
           ["DATE", "DESCRIPTION / EVENT", "REFERENCE ID", "AMOUNT CHARGED", "AMOUNT RECEIVED", "OUTSTANDING BALANCE", "PAYMENT MODE", "STATUS"],
-          [today, `${data.careLevel} - Initial Package Setup`, "Tx-Plan-" + data.id, "='Treatment Planner'!B15", "='Treatment Planner'!B16", "=D9-E9", "UPI", `=IF(F9<=0, "PAID", IF(E9>0, "PARTIALLY PAID", "UNPAID"))`],
-          ["05-06-2026", "First Consultation Check-in", "FU-01", 0, 0, "=D10-E10", "N/A", "PAID"],
+          planSheetValues.financeRow,
+          ["", "", "", "", "", "", "", ""],
           ["", "", "", "", "", "", "", ""]
         ];
 
@@ -4729,25 +4747,25 @@ export function getRepertoryFormattingRequests(
   const requests: any[] = [];
   const totalCols = 5 + remediesCount;
 
-  // Clear existing conditional format rules
-  existingRules.forEach(() => {
+  // Clear existing conditional format rules in reverse index order
+  for (let i = (existingRules.length || 0) - 1; i >= 0; i--) {
     requests.push({
       deleteConditionalFormatRule: {
-        index: 0,
+        index: i,
         sheetId: repertoryId
       }
     });
-  });
+  }
 
-  // Unmerge all cells in the matrix area (to clear old merges from different rubric sizes)
+  // Unmerge all cells in the working area (rows 0-100, cols 0-50) to clear old merges from different rubric/remedy dimensions
   requests.push({
     unmergeCells: {
       range: {
         sheetId: repertoryId,
-        startRowIndex: 3,
-        endRowIndex: 50,
+        startRowIndex: 0,
+        endRowIndex: 100,
         startColumnIndex: 0,
-        endColumnIndex: totalCols
+        endColumnIndex: Math.max(50, totalCols + 5)
       }
     }
   });
@@ -5222,13 +5240,22 @@ export function getRepertoryFormattingRequests(
  * Synchronizes selected repertory rubrics directly to the patient's clinical sheet 'Repertorization' tab
  */
 export async function syncRepertoryToClinicalSheet(
-  sheetId: string,
+  sheetIdOrUrl: string,
   rubrics: RepertoryExportRubric[],
   remedies: string[] = ["Nux-v", "Lyc", "Ars", "Puls", "Sulph", "Rhus-t", "Calc", "Sil", "Nat-m", "Ign", "Sep"]
 ): Promise<void> {
   const auth = getGoogleAuth();
   if (!auth) {
     console.warn("Google API Auth missing. Skipping Repertory sync to Google Sheets.");
+    return;
+  }
+
+  // Sanitize spreadsheet ID in case a full URL was passed
+  const match = sheetIdOrUrl.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/) || sheetIdOrUrl.match(/\/d\/([a-zA-Z0-9-_]+)/);
+  const sheetId = match ? match[1] : sheetIdOrUrl;
+
+  if (!sheetId || sheetId === "mock-sheet-id" || sheetId === "mock-sheet") {
+    console.log("Mock sheet ID provided, skipping live Google Sheet update.");
     return;
   }
 
@@ -5239,20 +5266,58 @@ export async function syncRepertoryToClinicalSheet(
     const M = remedies.length;
     const totalCols = 5 + M; // 4 initial columns (A,B,C,D) + M remedies + 1 Totality Score column
 
-    // Fetch spreadsheet metadata to get the sheetId and existing conditional formatting rules of "Repertorization"
+    // Fetch spreadsheet metadata to get existing tabs and conditional formatting rules
     const spreadsheetInfo = await sheets.spreadsheets.get({ spreadsheetId: sheetId });
-    const repertorySheet = spreadsheetInfo.data.sheets?.find(s => s.properties?.title === "Repertorization");
-    if (!repertorySheet) {
-      throw new Error("Repertorization tab not found in the spreadsheet.");
-    }
-    const repertoryId = repertorySheet.properties?.sheetId ?? 3;
-    const existingRules = repertorySheet.conditionalFormats || [];
+    
+    // Find tab matching "Repertorization", "Repertory", "AI Repertory Lab", "Repertorization Matrix", "Repertorisation"
+    let repertorySheet = spreadsheetInfo.data.sheets?.find(s => {
+      const title = (s.properties?.title || "").trim().toLowerCase();
+      return title === "repertorization" || 
+             title === "repertory" || 
+             title === "repertory matrix" || 
+             title === "repertorization matrix" || 
+             title === "ai repertory lab" ||
+             title === "repertorisation";
+    });
 
-    // In case N is 0, we just clear the sheet (or write default headers)
+    let repertorySheetTitle = repertorySheet?.properties?.title || "Repertorization";
+    let repertoryId = repertorySheet?.properties?.sheetId;
+    let existingRules = repertorySheet?.conditionalFormats || [];
+
+    if (!repertorySheet || repertoryId === undefined) {
+      // Create the Repertorization tab dynamically so sync never fails for missing tab
+      try {
+        const addSheetRes = await sheets.spreadsheets.batchUpdate({
+          spreadsheetId: sheetId,
+          requestBody: {
+            requests: [
+              {
+                addSheet: {
+                  properties: {
+                    title: "Repertorization"
+                  }
+                }
+              }
+            ]
+          }
+        });
+        repertorySheetTitle = "Repertorization";
+        repertoryId = addSheetRes.data.replies?.[0]?.addSheet?.properties?.sheetId ?? 3;
+        existingRules = [];
+      } catch (addSheetErr) {
+        console.warn("Could not add Repertorization tab, falling back to first available sheet:", addSheetErr);
+        repertorySheet = spreadsheetInfo.data.sheets?.[0];
+        repertorySheetTitle = repertorySheet?.properties?.title || "Sheet1";
+        repertoryId = repertorySheet?.properties?.sheetId ?? 0;
+        existingRules = repertorySheet?.conditionalFormats || [];
+      }
+    }
+
+    // In case N is 0, write clean headers and empty matrix
     if (N === 0) {
       const emptyRow = Array(totalCols).fill("");
       const titleRow = [...emptyRow];
-      titleRow[0] = "REPERTORY GRID & Dynamic ANALYSIS MATRIX";
+      titleRow[0] = "REPERTORY GRID & DYNAMIC ANALYSIS MATRIX";
       const headerRow = ["Rubric Name", "Chapter / Location", "Source", "Importance Weight", ...remedies, "Totality Score"];
       const emptyRows = [
         emptyRow,
@@ -5264,7 +5329,7 @@ export async function syncRepertoryToClinicalSheet(
       }
       await sheets.spreadsheets.values.update({
         spreadsheetId: sheetId,
-        range: `'Repertorization'!A1:${getColumnLetter(totalCols - 1)}50`,
+        range: `'${repertorySheetTitle}'!A1:${getColumnLetter(totalCols - 1)}50`,
         valueInputOption: "USER_ENTERED",
         requestBody: {
           values: emptyRows
@@ -5275,24 +5340,25 @@ export async function syncRepertoryToClinicalSheet(
 
     const numRubrics = Math.max(10, N);
     const lastRubricRow = 4 + numRubrics - 1;
+    const lastActiveRubricRow = 4 + N - 1;
 
     const rows: any[][] = [
       Array(totalCols).fill(""),
-      ["REPERTORY GRID & Dynamic ANALYSIS MATRIX", ...Array(totalCols - 1).fill("")],
+      ["REPERTORY GRID & DYNAMIC ANALYSIS MATRIX", ...Array(totalCols - 1).fill("")],
       ["Rubric Name", "Chapter / Location", "Source", "Importance Weight", ...remedies, "Totality Score"]
     ];
 
-    // Add rubric rows
+    // Add active rubric rows
     rubrics.forEach((r, idx) => {
       const rowNum = 4 + idx;
-      const rowValues = [
+      const rowValues: any[] = [
         r.name,
         r.chapter,
         r.source || "Kent",
         r.weight || 1
       ];
       remedies.forEach(rem => {
-        rowValues.push(r.grades[rem] || 0);
+        rowValues.push(r.grades?.[rem] ?? 0);
       });
       
       // Totality Score formula: e.g. "=D4*SUM(E4:O4)"
@@ -5302,9 +5368,8 @@ export async function syncRepertoryToClinicalSheet(
       rows.push(rowValues);
     });
 
-    // Pad remaining rows up to numRubrics
+    // Pad remaining rows up to numRubrics with empty cells
     for (let idx = N; idx < numRubrics; idx++) {
-      const rowNum = 4 + idx;
       const rowValues = [
         "", // Rubric Name
         "", // Chapter / Location
@@ -5314,10 +5379,7 @@ export async function syncRepertoryToClinicalSheet(
       remedies.forEach(() => {
         rowValues.push("");
       });
-      
-      const firstRemCol = getColumnLetter(4);
-      const lastRemCol = getColumnLetter(4 + M - 1);
-      rowValues.push(`=IF(D${rowNum}="", "", D${rowNum}*SUM(${firstRemCol}${rowNum}:${lastRemCol}${rowNum}))`);
+      rowValues.push("");
       rows.push(rowValues);
     }
 
@@ -5330,20 +5392,20 @@ export async function syncRepertoryToClinicalSheet(
     const sumGradesRowIndex = lastRubricRow + 4;
     const totalityRankRowIndex = lastRubricRow + 5;
 
-    // Symptom Coverage row
+    // Symptom Coverage row (counting only active rubric weights as denominator)
     const coverageRow = ["Symptom Coverage", "", "", ""];
     remedies.forEach((rem, idx) => {
       const colLetter = getColumnLetter(4 + idx);
-      coverageRow.push(`=COUNTIFS(${colLetter}4:${colLetter}${lastRubricRow}, ">0") / MAX(1, COUNTA($D$4:$D$${lastRubricRow}))`);
+      coverageRow.push(`=COUNTIFS(${colLetter}4:${colLetter}${lastRubricRow}, ">0") / MAX(1, COUNTIF($D$4:$D$${lastRubricRow}, ">0"))`);
     });
     coverageRow.push("");
     rows.push(coverageRow);
 
-    // Sum of Grades row
+    // Sum of Grades row (multiplying active rubric weights)
     const sumGradesRow = ["Sum of Grades", "", "", ""];
     remedies.forEach((rem, idx) => {
       const colLetter = getColumnLetter(4 + idx);
-      sumGradesRow.push(`=SUMPRODUCT(${colLetter}4:${colLetter}${lastRubricRow}, $D$4:$D$${lastRubricRow})`);
+      sumGradesRow.push(`=SUMPRODUCT(${colLetter}4:${colLetter}${lastActiveRubricRow}, $D$4:$D$${lastActiveRubricRow})`);
     });
     sumGradesRow.push("");
     rows.push(sumGradesRow);
@@ -5369,27 +5431,27 @@ export async function syncRepertoryToClinicalSheet(
     // Rank 1
     rows.push([
       "Rank 1",
-      `=INDEX($${firstRemCol}$3:$${lastRemCol}$3, MATCH(MAX(${firstRemCol}${totalityRankRowIndex}:${lastRemCol}${totalityRankRowIndex}), ${firstRemCol}${totalityRankRowIndex}:${lastRemCol}${totalityRankRowIndex}, 0))`,
+      `=IFERROR(INDEX($${firstRemCol}$3:$${lastRemCol}$3, MATCH(MAX(${firstRemCol}${totalityRankRowIndex}:${lastRemCol}${totalityRankRowIndex}), ${firstRemCol}${totalityRankRowIndex}:${lastRemCol}${totalityRankRowIndex}, 0)), "N/A")`,
       "Score",
-      `=MAX(${firstRemCol}${totalityRankRowIndex}:${lastRemCol}${totalityRankRowIndex})`,
+      `=IFERROR(MAX(${firstRemCol}${totalityRankRowIndex}:${lastRemCol}${totalityRankRowIndex}), 0)`,
       ...Array(totalCols - 4).fill("")
     ]);
 
     // Rank 2
     rows.push([
       "Rank 2",
-      `=INDEX($${firstRemCol}$3:$${lastRemCol}$3, MATCH(LARGE(${firstRemCol}${totalityRankRowIndex}:${lastRemCol}${totalityRankRowIndex}, 2), ${firstRemCol}${totalityRankRowIndex}:${lastRemCol}${totalityRankRowIndex}, 0))`,
+      `=IFERROR(INDEX($${firstRemCol}$3:$${lastRemCol}$3, MATCH(LARGE(${firstRemCol}${totalityRankRowIndex}:${lastRemCol}${totalityRankRowIndex}, 2), ${firstRemCol}${totalityRankRowIndex}:${lastRemCol}${totalityRankRowIndex}, 0)), "N/A")`,
       "Score",
-      `=LARGE(${firstRemCol}${totalityRankRowIndex}:${lastRemCol}${totalityRankRowIndex}, 2)`,
+      `=IFERROR(LARGE(${firstRemCol}${totalityRankRowIndex}:${lastRemCol}${totalityRankRowIndex}, 2), 0)`,
       ...Array(totalCols - 4).fill("")
     ]);
 
     // Rank 3
     rows.push([
       "Rank 3",
-      `=INDEX($${firstRemCol}$3:$${lastRemCol}$3, MATCH(LARGE(${firstRemCol}${totalityRankRowIndex}:${lastRemCol}${totalityRankRowIndex}, 3), ${firstRemCol}${totalityRankRowIndex}:${lastRemCol}${totalityRankRowIndex}, 0))`,
+      `=IFERROR(INDEX($${firstRemCol}$3:$${lastRemCol}$3, MATCH(LARGE(${firstRemCol}${totalityRankRowIndex}:${lastRemCol}${totalityRankRowIndex}, 3), ${firstRemCol}${totalityRankRowIndex}:${lastRemCol}${totalityRankRowIndex}, 0)), "N/A")`,
       "Score",
-      `=LARGE(${firstRemCol}${totalityRankRowIndex}:${lastRemCol}${totalityRankRowIndex}, 3)`,
+      `=IFERROR(LARGE(${firstRemCol}${totalityRankRowIndex}:${lastRemCol}${totalityRankRowIndex}, 3), 0)`,
       ...Array(totalCols - 4).fill("")
     ]);
 
@@ -5399,23 +5461,31 @@ export async function syncRepertoryToClinicalSheet(
       rows.push(Array(totalCols).fill(""));
     }
 
+    // 1. Write the repertory grid data to the sheet tab
     await sheets.spreadsheets.values.update({
       spreadsheetId: sheetId,
-      range: `'Repertorization'!A1:${getColumnLetter(totalCols - 1)}50`,
+      range: `'${repertorySheetTitle}'!A1:${getColumnLetter(totalCols - 1)}50`,
       valueInputOption: "USER_ENTERED",
       requestBody: {
         values: rows
       }
     });
 
-    // Apply dynamic formatting to match the number of rubrics (numRubrics) and remedies (M)
-    const formattingRequests = getRepertoryFormattingRequests(repertoryId, numRubrics, existingRules, M);
-    await sheets.spreadsheets.batchUpdate({
-      spreadsheetId: sheetId,
-      requestBody: {
-        requests: formattingRequests
+    // 2. Apply dynamic formatting to match the number of rubrics (numRubrics) and remedies (M)
+    try {
+      const activeRepertoryId = repertoryId ?? 0;
+      const formattingRequests = getRepertoryFormattingRequests(activeRepertoryId, numRubrics, existingRules, M);
+      if (formattingRequests.length > 0) {
+        await sheets.spreadsheets.batchUpdate({
+          spreadsheetId: sheetId,
+          requestBody: {
+            requests: formattingRequests
+          }
+        });
       }
-    });
+    } catch (fmtError) {
+      console.warn("Repertory grid values written successfully, formatting adjustments returned warning:", fmtError);
+    }
 
   } catch (error) {
     console.error("Error writing repertory rubrics to patient Google Sheet:", error);
@@ -5478,5 +5548,74 @@ export async function uploadFileToFolder(
       fileId: "",
       fileUrl: "",
     };
+  }
+}
+
+/**
+ * Extracts a Google Drive / Sheets file or folder ID from a URL or raw string ID.
+ */
+export function extractGoogleDriveId(urlOrId?: string): string | null {
+  if (!urlOrId || typeof urlOrId !== "string") return null;
+  const trimmed = urlOrId.trim();
+  if (!trimmed || trimmed.startsWith("mock-")) return null;
+
+  // Match /spreadsheets/d/{ID} or /file/d/{ID} or /folders/{ID} or /open?id={ID}
+  const match =
+    trimmed.match(/\/d\/([a-zA-Z0-9_-]+)/) ||
+    trimmed.match(/\/folders\/([a-zA-Z0-9_-]+)/) ||
+    trimmed.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+
+  if (match && match[1]) {
+    return match[1];
+  }
+
+  // If it's already a raw ID without slashes or URL characters
+  if (!trimmed.includes("/") && !trimmed.includes(".") && !trimmed.includes("?")) {
+    return trimmed;
+  }
+
+  return null;
+}
+
+/**
+ * Permanently deletes a Google Drive file, spreadsheet, or folder by ID or URL.
+ */
+export async function deleteDriveResource(
+  urlOrId?: string
+): Promise<{ success: boolean; error?: string }> {
+  const resourceId = extractGoogleDriveId(urlOrId);
+  if (!resourceId) {
+    return { success: true };
+  }
+
+  const auth = getGoogleAuth();
+  if (!auth) {
+    console.warn("No Google auth — skipping Drive resource deletion for:", resourceId);
+    return { success: true };
+  }
+
+  try {
+    const drive = google.drive({ version: "v3", auth });
+    await drive.files.delete({
+      fileId: resourceId,
+      supportsAllDrives: true,
+    });
+    console.log(`Successfully deleted Google Drive resource: ${resourceId}`);
+    return { success: true };
+  } catch (error: any) {
+    // 404 means the file was already deleted or doesn't exist, treat as success
+    if (
+      error?.status === 404 ||
+      error?.code === 404 ||
+      error?.message?.includes("File not found")
+    ) {
+      console.log(`Google Drive resource ${resourceId} already deleted or not found.`);
+      return { success: true };
+    }
+    console.error(
+      `Failed to delete Google Drive resource ${resourceId}:`,
+      error?.message || error
+    );
+    return { success: false, error: error?.message || String(error) };
   }
 }

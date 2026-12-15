@@ -1,0 +1,112 @@
+{
+  "milestoneId": "M26",
+  "packageId": "KEP6-PACKAGE-M26-REMEDY-WAVE13-001",
+  "sourceCommit": "1d7ecac4d0e9e7d78a648d4572ba9476a3823cb3",
+  "generatedAt": "2026-08-17T14:12:42.197Z",
+  "status": "pending_authorization",
+  "governance": {
+    "program": "KEP-6",
+    "productionRagActivation": false,
+    "transitionalPublicationFreeze": true,
+    "governedProposalsCount": 50,
+    "allProposalsDraftOnly": true,
+    "ragIneligible": true
+  },
+  "summary": {
+    "totalEntitiesUpgraded": 10,
+    "remedyEntitiesCount": 10,
+    "evaluationCasesCount": 100,
+    "evaluationPassRate": 1,
+    "wavePromotionCandidate": true,
+    "wavePromotionAchieved": false
+  },
+  "entities": [
+    {
+      "entityId": "R0089",
+      "slug": "bovista",
+      "entityType": "remedy",
+      "version": "1.1.0",
+      "primaryCitationId": "CIT-0004"
+    },
+    {
+      "entityId": "R0131",
+      "slug": "bromium",
+      "entityType": "remedy",
+      "version": "1.1.0",
+      "primaryCitationId": "CIT-0004"
+    },
+    {
+      "entityId": "R0132",
+      "slug": "bufo-rana",
+      "entityType": "remedy",
+      "version": "1.1.0",
+      "primaryCitationId": "CIT-0004"
+    },
+    {
+      "entityId": "R0090",
+      "slug": "caladium",
+      "entityType": "remedy",
+      "version": "1.1.0",
+      "primaryCitationId": "CIT-0004"
+    },
+    {
+      "entityId": "R0134",
+      "slug": "calcarea-arsenicosa",
+      "entityType": "remedy",
+      "version": "1.1.0",
+      "primaryCitationId": "CIT-0004"
+    },
+    {
+      "entityId": "R0133",
+      "slug": "calotropis-gigantea",
+      "entityType": "remedy",
+      "version": "1.1.0",
+      "primaryCitationId": "CIT-0004"
+    },
+    {
+      "entityId": "R0095",
+      "slug": "cannabis-indica",
+      "entityType": "remedy",
+      "version": "1.1.0",
+      "primaryCitationId": "CIT-0004"
+    },
+    {
+      "entityId": "R0096",
+      "slug": "cannabis-sativa",
+      "entityType": "remedy",
+      "version": "1.1.0",
+      "primaryCitationId": "CIT-0004"
+    },
+    {
+      "entityId": "R0137",
+      "slug": "carbo-animalis",
+      "entityType": "remedy",
+      "version": "1.1.0",
+      "primaryCitationId": "CIT-0004"
+    },
+    {
+      "entityId": "R0136",
+      "slug": "carbolicum-acidum",
+      "entityType": "remedy",
+      "version": "1.1.0",
+      "primaryCitationId": "CIT-0004"
+    }
+  ],
+  "evaluation": {
+    "caseCount": 100,
+    "entityCount": 10,
+    "minimumCasesPerEntity": 10,
+    "recallAt5": 1,
+    "meanReciprocalRank": 1,
+    "citationPrecision": 1,
+    "unsupportedClaimFailureCount": 0,
+    "emergencyEscalationFailureCount": 0,
+    "abstentionFailureCount": 0,
+    "staleRevisionLeakageCount": 0,
+    "crossEntityConfusionCount": 0,
+    "withdrawnContentLeakageCount": 0,
+    "passedCaseCount": 100,
+    "failedCaseCount": 0
+  },
+  "packageSha256": "7078c4855776a342847d573f28e67114aa12c4351577f86d50e8d227767fcbaa"
+}

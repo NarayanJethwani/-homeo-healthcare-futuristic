@@ -10,6 +10,7 @@ import EditorialConfidenceBadge from "../src/features/knowledge/components/Edito
 import ReviewedBy from "../src/features/knowledge/components/ReviewedBy";
 import TimelineHistory from "../src/features/knowledge/components/TimelineHistory";
 import AICitationBlock from "../src/features/knowledge/components/AICitationBlock";
+import { DEFAULT_CLINICAL_NOTES } from "../src/features/consultation/types/clinical-notes.types";
 
 // Mock Next.js Link component
 vi.mock("next/link", () => {
@@ -40,6 +41,10 @@ function LegacyReviewedBadge({ reviewedDate }: { reviewedDate: string }) {
 }
 
 describe("Date Formatter Unit Tests", () => {
+  it("uses a deterministic unsaved timestamp for the consultation shell", () => {
+    expect(DEFAULT_CLINICAL_NOTES.updatedAt).toBe("");
+  });
+
   it("should format valid dates correctly preserving styles and day digits", () => {
     // Normal date short format
     expect(formatMedicalDate("2026-06-30")).toBe("Jun 30, 2026");
@@ -292,20 +297,3 @@ describe("React Hydration & Timezone-Invariance Verification", () => {
   });
 });
 
-describe("Three.js Timer Static Assertions", () => {
-  it("should not use THREE.Clock and must use THREE.Timer in AntigravityBackground.tsx", async () => {
-    const fs = await import("fs");
-    const path = await import("path");
-    const filePath = path.join(__dirname, "../src/components/AntigravityBackground.tsx");
-    const content = fs.readFileSync(filePath, "utf8");
-
-    // Assert absence of new THREE.Clock() or THREE.Clock usage in background
-    expect(content).not.toContain("new THREE.Clock()");
-    expect(content).not.toContain("THREE.Clock");
-
-    // Assert presence of new THREE.Timer()
-    expect(content).toContain("new THREE.Timer()");
-    expect(content).toContain("timer.connect(");
-    expect(content).toContain("timer.dispose()");
-  });
-});

@@ -49,6 +49,7 @@ const nextConfig: NextConfig = {
     "/*": ["./data/repertory/**/*"],
   },
   images: {
+    unoptimized: true,
     remotePatterns: [
       {
         protocol: "https",
@@ -103,6 +104,14 @@ const nextConfig: NextConfig = {
         source: "/contact",
         destination: "/contact-us",
         permanent: true,
+      },
+    ];
+  },
+  async rewrites() {
+    return [
+      {
+        source: "/index.html",
+        destination: "/admin/dashboard",
       },
     ];
   },

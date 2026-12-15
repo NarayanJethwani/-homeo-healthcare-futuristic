@@ -10,7 +10,16 @@ import { DifferentialComparison } from './DifferentialComparison';
 import { ConfidenceBreakdownPanel } from './ConfidenceBreakdownPanel';
 import { RubricCoverageHeatmap } from './RubricCoverageHeatmap';
 import { ReasoningTimeline } from './ReasoningTimeline';
+import { RemedyScoreBarChart } from './RemedyScoreBarChart';
+import { PotencySelectionHelper } from './PotencySelectionHelper';
+import { ClinicalScoreAuditPanel } from './ClinicalScoreAuditPanel';
+import { ClinicalEditionBookView } from './ClinicalEditionBookView';
 import { createClinicalRepertoryService } from '../clinicalWorkspace/clinicalRepertoryService';
+import {
+  ClinicalKnowledgeWorkspaceControls,
+  JETHWANI_CLINICAL_CANVAS_MODES,
+  useClinicalWorkspaceLayout,
+} from '../clinicalWorkspace';
 import { ClinicalValidationFinding } from '../clinicalWorkspace/types';
 import { VisitTimelineEntry, LongitudinalCaseSummary } from '../clinicalWorkspace/longitudinalTypes';
 import { db } from '@/lib/firebase';
@@ -31,6 +40,10 @@ export const RepertoryWorkbench: React.FC<RepertoryWorkbenchProps> = ({
   onPatientChange,
   enableMiasmaticFilter = false
 }) => {
+  const clinicalLayout = useClinicalWorkspaceLayout({
+    storageKey: 'homeo.jethwani-clinical-workbench.layout.v1',
+    defaultCanvasMode: 'split',
+  });
   const isFilterEnabled = process.env.NODE_ENV === 'test' && enableMiasmaticFilter === true
     ? true
     : IS_MIASMATIC_FILTER_ENABLED;
@@ -48,17 +61,7 @@ export const RepertoryWorkbench: React.FC<RepertoryWorkbenchProps> = ({
 
   // New Case Registration fields
   const [newCaseName, setNewCaseName] = useState('');
-  const [newCaseAge, setNewCaseAge] = useState('');
-  const [newCaseGender, setNewCaseGender] = useState('Male');
   const [newCasePhone, setNewCasePhone] = useState('');
-  const [newCaseEmail, setNewCaseEmail] = useState('');
-  const [newCaseComplaint, setNewCaseComplaint] = useState('');
-  const [newCaseCareLevel, setNewCaseCareLevel] = useState('🌱 Acute & Wellness Care');
-  const [newCaseBillingCycle, setNewCaseBillingCycle] = useState('Weekly');
-  const [newCasePrice, setNewCasePrice] = useState('');
-  const [newCaseDuration, setNewCaseDuration] = useState('2');
-  const [newCaseConditions, setNewCaseConditions] = useState('1');
-  const [newCaseConcession, setNewCaseConcession] = useState('None');
   const [isCreatingCase, setIsCreatingCase] = useState(false);
 
   // 1. Fetch live patients list from Firestore on mount
@@ -171,6 +174,12 @@ export const RepertoryWorkbench: React.FC<RepertoryWorkbenchProps> = ({
     frequency: 'constant' | 'frequent' | 'occasional';
     impact: 'severe' | 'moderate' | 'mild';
   } | null>(null);
+
+  useEffect(() => {
+    if (clinicalLayout.canvasMode === 'materia-medica') setActiveDockTab('materia-medica');
+    if (clinicalLayout.canvasMode === 'timeline') setActiveDockTab('timeline');
+    if (clinicalLayout.canvasMode === 'review') setActiveDockTab('validation');
+  }, [clinicalLayout.canvasMode]);
 
   // Categories list
   const CATEGORIES = [
@@ -482,7 +491,7 @@ export const RepertoryWorkbench: React.FC<RepertoryWorkbenchProps> = ({
     const general: any[] = [];
 
     selectedRubrics.forEach(sr => {
-      const rub = rubrics.find(r => r.rubricId === sr.rubricId);
+      const rub = rubrics.find(r => r.rubricId === sr.rubricId || (r as any).id === sr.rubricId);
       if (!rub) return;
 
       const titleLower = rub.title.toLowerCase();
@@ -547,9 +556,9 @@ export const RepertoryWorkbench: React.FC<RepertoryWorkbenchProps> = ({
 
     setIsSyncingToSheet(true);
     try {
-      let sheetId = loadedPatient.sheetId;
-      if (!sheetId && loadedPatient.sheetUrl) {
-        const match = loadedPatient.sheetUrl.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+      let sheetId = loadedPatient.sheetId || "";
+      if (loadedPatient.sheetUrl) {
+        const match = loadedPatient.sheetUrl.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/) || loadedPatient.sheetUrl.match(/\/d\/([a-zA-Z0-9-_]+)/);
         if (match) {
           sheetId = match[1];
         }
@@ -561,6 +570,7 @@ export const RepertoryWorkbench: React.FC<RepertoryWorkbenchProps> = ({
         body: JSON.stringify({
           patientId: loadedPatient.id,
           sheetId: sheetId || "",
+          sheetUrl: loadedPatient.sheetUrl || "",
           rubrics: rubricsPayload,
           remedies: scoringResult?.topRemedies.map(tr => tr.remedyId) || ["Nux-v", "Lyc", "Ars", "Puls", "Sulph", "Rhus-t", "Calc", "Sil", "Nat-m", "Ign", "Sep"]
         })
@@ -586,8 +596,8 @@ export const RepertoryWorkbench: React.FC<RepertoryWorkbenchProps> = ({
   // Submit case registration to intake endpoint
   const handleCreateNewCase = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newCaseName.trim() || !newCaseAge.trim() || !newCasePhone.trim() || !newCaseComplaint.trim()) {
-      alert("Please fill in Name, Age, Phone, and Chief Complaint.");
+    if (!newCaseName.trim()) {
+      alert("Please enter the patient's name.");
       return;
     }
     
@@ -598,23 +608,9 @@ export const RepertoryWorkbench: React.FC<RepertoryWorkbenchProps> = ({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: newCaseName.trim(),
-          age: Number(newCaseAge),
-          gender: newCaseGender,
           phone: newCasePhone.trim(),
-          email: newCaseEmail.trim() || "N/A",
-          city: "Pune",
-          state: "Maharashtra",
-          country: "India",
-          complaint: newCaseComplaint.trim(),
-          careLevel: newCaseCareLevel,
-          conditionsCount: Number(newCaseConditions) || 1,
-          durationText: `${newCaseDuration} Weeks`,
-          finalPrice: newCasePrice ? Number(newCasePrice) : (newCaseCareLevel.includes("Acute & Wellness") ? 2000 : (newCaseCareLevel.includes("Advanced Constitutional") ? 20000 : (newCaseCareLevel.includes("Complete Health") ? 40000 : 12000))),
-          receivedAmount: newCasePrice ? Number(newCasePrice) : (newCaseCareLevel.includes("Acute & Wellness") ? 2000 : (newCaseCareLevel.includes("Advanced Constitutional") ? 20000 : (newCaseCareLevel.includes("Complete Health") ? 40000 : 12000))),
-          remainingBalance: 0,
-          billingCycle: newCaseBillingCycle,
-          durationValue: Number(newCaseDuration) || 2,
-          concessionApplied: newCaseConcession
+          provisionWorkspace: true,
+          status: "pending_plan"
         })
       });
 
@@ -623,7 +619,7 @@ export const RepertoryWorkbench: React.FC<RepertoryWorkbenchProps> = ({
         throw new Error(data.message || "Failed to register case");
       }
 
-      alert(`Case registered successfully with ID: ${data.patientId}.\nReal Google Sheet will be provisioned in the background.`);
+      alert(`Patient added successfully with ID: ${data.patientId}.\nThe clinical sheet is ready, and case details can be completed after the discussion.`);
       
       // Notify parent & switch selected patient
       if (onPatientChange) {
@@ -632,14 +628,7 @@ export const RepertoryWorkbench: React.FC<RepertoryWorkbenchProps> = ({
       
       // Clear fields and collapse panel
       setNewCaseName('');
-      setNewCaseAge('');
       setNewCasePhone('');
-      setNewCaseEmail('');
-      setNewCaseComplaint('');
-      setNewCasePrice('');
-      setNewCaseDuration('2');
-      setNewCaseConditions('1');
-      setNewCaseConcession('None');
       setIsNewCaseOpen(false);
     } catch (err: any) {
       console.error("Case registration failed:", err);
@@ -655,25 +644,40 @@ export const RepertoryWorkbench: React.FC<RepertoryWorkbenchProps> = ({
     setParsingIntake(true);
     try {
       const results = await clinicalRepertoryService.current.parseAIIntakeText(nlpInput);
+
+      // Add any newly returned rubric details to rubrics state so chips/catalog render immediately
+      if (results.rubrics && Array.isArray(results.rubrics) && results.rubrics.length > 0) {
+        setRubrics(prev => {
+          const existingIds = new Set(prev.map(r => r.rubricId || r.id));
+          const newRubrics = results.rubrics!.filter((r: any) => !existingIds.has(r.rubricId || r.id));
+          return [...prev, ...newRubrics];
+        });
+      }
       
       // Map results back to selected rubrics
-      const incoming = results.matchedRubrics.map((m: { rubricId: string; suggestedSeverity: number }) => ({
+      const matched = results.matchedRubrics || [];
+      const incoming = matched.map((m: { rubricId: string; suggestedSeverity?: number }) => ({
         rubricId: m.rubricId,
-        severity: m.suggestedSeverity,
+        severity: m.suggestedSeverity || 5,
         frequency: 'frequent' as const,
         impact: 'moderate' as const
       }));
 
-      // Merge with existing
-      setSelectedRubrics(prev => {
-        const filtered = prev.filter(s => !incoming.some((i: { rubricId: string }) => i.rubricId === s.rubricId));
-        return [...filtered, ...incoming];
-      });
+      if (incoming.length === 0) {
+        alert("No direct rubric matches found for the intake text. Try searching specific terms like 'headache', 'anxiety', or 'chilly'.");
+      } else {
+        // Merge with existing
+        setSelectedRubrics(prev => {
+          const filtered = prev.filter(s => !incoming.some((i: { rubricId: string }) => i.rubricId === s.rubricId));
+          return [...filtered, ...incoming];
+        });
 
-      setNlpInput('');
-      alert(`Intake processing complete! Matched ${results.matchedRubrics.length} clinical indicators with active weights.`);
-    } catch (e) {
+        setNlpInput('');
+        alert(`Intake processing complete! Matched ${incoming.length} clinical indicators with active weights.`);
+      }
+    } catch (e: any) {
       console.error("AI Intake mapping failed:", e);
+      alert(`AI Intake processing error: ${e?.message || e}`);
     }
     setParsingIntake(false);
   };
@@ -983,26 +987,40 @@ export const RepertoryWorkbench: React.FC<RepertoryWorkbenchProps> = ({
   };
 
   return (
-    <div className="w-full space-y-4">
+    <div
+      className={`jcr-workspace ckw-shell is-canvas-${clinicalLayout.canvasMode} ${clinicalLayout.leftCollapsed ? 'is-left-collapsed' : ''} ${clinicalLayout.rightCollapsed ? 'is-right-collapsed' : ''} w-full space-y-4`}
+      style={clinicalLayout.style}
+      data-clinical-workspace="jethwani-v2"
+    >
+      <ClinicalKnowledgeWorkspaceControls
+        preset={clinicalLayout.preset}
+        leftCollapsed={clinicalLayout.leftCollapsed}
+        rightCollapsed={clinicalLayout.rightCollapsed}
+        canvasMode={clinicalLayout.canvasMode}
+        onPresetChange={clinicalLayout.applyPreset}
+        onCanvasModeChange={clinicalLayout.setCanvasMode}
+        onToggleLeft={clinicalLayout.toggleLeft}
+        onToggleRight={clinicalLayout.toggleRight}
+        onReset={clinicalLayout.resetLayout}
+        identityLabel="Dr. Jethwani Clinical Workbench"
+        statusLabel="Governed clinical edition · upgrade preview"
+        leftPanelLabel="Clinical browser"
+        modeItems={JETHWANI_CLINICAL_CANVAS_MODES}
+      />
       {/* Sticky Global Safety Banner */}
       <div className="sticky top-0 z-50 bg-amber-50/95 backdrop-blur-md border border-amber-200/80 p-2.5 rounded-2xl flex items-center justify-center text-center shadow-xs text-[10px] text-amber-800 font-bold">
         <span>⚠️ <strong>Clinical Review Required</strong> — This system provides clinical decision support only. Final diagnosis and prescribing remain the responsibility of the clinician.</span>
       </div>
 
-      {/* Release transparency for source-faithful Clarke occurrence scoring. */}
-      <div className="rounded-2xl border border-cyan-200 bg-cyan-50/90 px-4 py-3 text-left text-xs text-cyan-950 shadow-xs">
-        <div className="flex items-start gap-2">
-          <BookOpen className="mt-0.5 h-4 w-4 shrink-0 text-cyan-700" />
-          <div>
-            <p className="font-black uppercase tracking-wider">Expanded repertory release status</p>
-            <p className="mt-1 font-semibold leading-relaxed">
-              Version 1.2.0 is validated and staged with 78,687 rubrics from Kent, Boericke, and Clarke.
-              Clarke rubrics use source-faithful equal-occurrence repertorization: each verified remedy listed
-              under a selected rubric contributes one point. No remedy-grade hierarchy is inferred from OCR.
-            </p>
-          </div>
+      <section className="jcr-context-bar" aria-label="Dr. Jethwani clinical edition context">
+        <div className="jcr-context-bar__identity">
+          <BookOpen aria-hidden="true" />
+          <div><span>Active clinical edition</span><strong>Dr. Jethwani’s Clinical Repertory</strong><small>{rubrics.length.toLocaleString()} visible rubrics · governed clinical corpus · patient-linked workspace</small></div>
         </div>
-      </div>
+        <div><span>Scoring model</span><strong>Governed graded clinical scoring</strong><small>Severity, frequency and functional impact remain clinician-controlled.</small></div>
+        <div><span>Editorial governance</span><strong>Clinical and source provenance retained</strong><small>Clinical observations never overwrite original remedy grades.</small></div>
+        <span className="jcr-context-bar__status">Clinical review required</span>
+      </section>
 
       {/* Case File Management Bar */}
       <div className="bg-slate-900 border border-slate-800 p-4 rounded-3xl shadow-md text-white flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -1080,17 +1098,21 @@ export const RepertoryWorkbench: React.FC<RepertoryWorkbenchProps> = ({
       {/* New Case Creation Form Panel (Collapsible) */}
       {isNewCaseOpen && (
         <form onSubmit={handleCreateNewCase} className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-4 text-left animate-fadeIn">
-          <div className="border-b border-slate-100 pb-3 flex items-center justify-between">
+          <div className="border-b border-slate-100 pb-3 flex items-center justify-between gap-4">
             <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider flex items-center gap-2">
               <Plus className="w-4 h-4 text-emerald-500" />
-              New Clinical Case Entry
+              Add New Patient
             </h3>
             <span className="text-[9px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full border border-slate-200">
-              Workspace will be provisioned automatically
+              Details can be added later
             </span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <p className="text-xs text-slate-500 font-medium">
+            Start with the patient&apos;s name. Mobile number is optional.
+          </p>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-1">
               <label className="text-[10px] font-black text-slate-500 uppercase tracking-wider block">Full Name</label>
               <input
@@ -1104,144 +1126,16 @@ export const RepertoryWorkbench: React.FC<RepertoryWorkbenchProps> = ({
             </div>
             
             <div className="space-y-1">
-              <label className="text-[10px] font-black text-slate-500 uppercase tracking-wider block">Age</label>
-              <input
-                type="number"
-                required
-                value={newCaseAge}
-                onChange={(e) => setNewCaseAge(e.target.value)}
-                placeholder="e.g. 45"
-                className="w-full bg-slate-50/50 hover:bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs outline-none focus:border-emerald-500 focus:bg-white transition-all font-semibold"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-[10px] font-black text-slate-500 uppercase tracking-wider block">Gender</label>
-              <select
-                value={newCaseGender}
-                onChange={(e) => setNewCaseGender(e.target.value)}
-                className="w-full bg-slate-50/50 hover:bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs outline-none focus:border-emerald-500 focus:bg-white transition-all font-semibold cursor-pointer"
-              >
-                <option value="Male">Male</option>
-                <option value="Female">Female</option>
-                <option value="Other">Other</option>
-              </select>
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-[10px] font-black text-slate-500 uppercase tracking-wider block">Phone Number</label>
+              <label className="text-[10px] font-black text-slate-500 uppercase tracking-wider block">Mobile Number (Optional)</label>
               <input
                 type="tel"
-                required
                 value={newCasePhone}
                 onChange={(e) => setNewCasePhone(e.target.value)}
                 placeholder="e.g. 9876543210"
+                autoComplete="tel"
                 className="w-full bg-slate-50/50 hover:bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs outline-none focus:border-emerald-500 focus:bg-white transition-all font-semibold"
               />
             </div>
-
-            <div className="space-y-1">
-              <label className="text-[10px] font-black text-slate-500 uppercase tracking-wider block">Email (Optional)</label>
-              <input
-                type="email"
-                value={newCaseEmail}
-                onChange={(e) => setNewCaseEmail(e.target.value)}
-                placeholder="e.g. john@example.com"
-                className="w-full bg-slate-50/50 hover:bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs outline-none focus:border-emerald-500 focus:bg-white transition-all font-semibold"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-[10px] font-black text-slate-500 uppercase tracking-wider block">Billing Cycle</label>
-              <select
-                value={newCaseBillingCycle}
-                onChange={(e) => setNewCaseBillingCycle(e.target.value)}
-                className="w-full bg-slate-50/50 hover:bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs outline-none focus:border-emerald-500 focus:bg-white transition-all font-semibold cursor-pointer"
-              >
-                <option value="Weekly">Weekly Settle</option>
-                <option value="Monthly">Monthly Settle</option>
-              </select>
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-[10px] font-black text-slate-500 uppercase tracking-wider block">Care Level</label>
-              <select
-                value={newCaseCareLevel}
-                onChange={(e) => {
-                  setNewCaseCareLevel(e.target.value);
-                  setNewCaseDuration(e.target.value.includes("Acute") ? "2" : "6");
-                }}
-                className="w-full bg-slate-50/50 hover:bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs outline-none focus:border-emerald-500 focus:bg-white transition-all font-semibold cursor-pointer"
-              >
-                <option value="🌱 Acute & Wellness Care">🌱 Acute & Wellness Care — 1 week (₹2,000)</option>
-                <option value="⚡ Constitutional Care">⚡ Constitutional Care — 4 weeks (₹12,000)</option>
-                <option value="🎯 Advanced Constitutional Care">🎯 Advanced Constitutional Care — 4 weeks (from ₹20,000)</option>
-                <option value="🔮 Complete Health Transformation Program">🔮 Complete Health Transformation Program — clinician-assigned (₹10,000/week)</option>
-                <option value="🚨 Priority Acute Support">🚨 Priority Acute Support add-on (+₹2,000/week)</option>
-                <option value="🫁 Case-Specific Clinical Support">🫁 Case-Specific Clinical Support (fee confirmed after assessment)</option>
-              </select>
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-[10px] font-black text-slate-500 uppercase tracking-wider block">Custom Price Override (Optional)</label>
-              <input
-                type="number"
-                value={newCasePrice}
-                onChange={(e) => setNewCasePrice(e.target.value)}
-                placeholder="e.g. 5000"
-                className="w-full bg-slate-50/50 hover:bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs outline-none focus:border-emerald-500 focus:bg-white transition-all font-semibold"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-[10px] font-black text-slate-500 uppercase tracking-wider block">Duration (Weeks)</label>
-              <input
-                type="number"
-                required
-                value={newCaseDuration}
-                onChange={(e) => setNewCaseDuration(e.target.value)}
-                placeholder="e.g. 2 or 6"
-                className="w-full bg-slate-50/50 hover:bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs outline-none focus:border-emerald-500 focus:bg-white transition-all font-semibold"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-[10px] font-black text-slate-500 uppercase tracking-wider block">No. of Conditions</label>
-              <input
-                type="number"
-                required
-                value={newCaseConditions}
-                onChange={(e) => setNewCaseConditions(e.target.value)}
-                placeholder="e.g. 1"
-                className="w-full bg-slate-50/50 hover:bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs outline-none focus:border-emerald-500 focus:bg-white transition-all font-semibold"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-[10px] font-black text-slate-500 uppercase tracking-wider block">Concession / Discount</label>
-              <select
-                value={newCaseConcession}
-                onChange={(e) => setNewCaseConcession(e.target.value)}
-                className="w-full bg-slate-50/50 hover:bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs outline-none focus:border-emerald-500 focus:bg-white transition-all font-semibold cursor-pointer"
-              >
-                <option value="None">No Concession</option>
-                <option value="Senior Citizen Concession (15%)">Senior Citizen Concession (15%)</option>
-                <option value="Socio-Economic Concession (30%)">Socio-Economic Concession (30%)</option>
-                <option value="Special Clinical Concession">Special Clinical Concession</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="space-y-1">
-            <label className="text-[10px] font-black text-slate-500 uppercase tracking-wider block">Chief Complaint Notes</label>
-            <textarea
-              required
-              rows={3}
-              value={newCaseComplaint}
-              onChange={(e) => setNewCaseComplaint(e.target.value)}
-              placeholder="Describe the main clinical complaints, remedy modalities, and pathology index..."
-              className="w-full bg-slate-50/50 hover:bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs outline-none focus:border-emerald-500 focus:bg-white transition-all font-semibold resize-y"
-            />
           </div>
 
           <div className="flex justify-end gap-3 border-t border-slate-100 pt-3">
@@ -1258,7 +1152,7 @@ export const RepertoryWorkbench: React.FC<RepertoryWorkbenchProps> = ({
               className="bg-slate-900 hover:bg-slate-800 text-white disabled:opacity-50 px-6 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center gap-1.5"
             >
               {isCreatingCase ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
-              Save & Register Case
+              Add Patient
             </button>
           </div>
         </form>
@@ -1298,13 +1192,13 @@ export const RepertoryWorkbench: React.FC<RepertoryWorkbenchProps> = ({
           </div>
         );
       })()}
-      <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch pb-12 text-slate-800 lg:h-[calc(100vh-140px)] lg:max-h-[950px] min-h-[500px]">
+      <div className="jcr-layout w-full grid grid-cols-1 gap-6 items-stretch pb-12 text-slate-800 min-h-[500px]">
       
       {/* LEFT COLUMN: Search & Rubric Directory (Col Span 5) */}
-      <div className="lg:col-span-5 flex flex-col gap-4 order-2 lg:order-1 lg:overflow-y-auto lg:h-full pb-6 pr-1 scrollbar-thin">
+      <div className="jcr-browser flex flex-col gap-4 pb-6 pr-1 scrollbar-thin">
         
         {/* Search & NLP Intake Block */}
-        <div className="bg-white/70 backdrop-blur-md rounded-3xl border border-slate-200/80 p-6 space-y-4 shadow-xs">
+        <div className="jcr-intake-panel bg-white/70 backdrop-blur-md rounded-3xl border border-slate-200/80 p-6 space-y-4 shadow-xs">
           <div className="flex items-center justify-between border-b border-slate-100 pb-2">
             <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
               <Search className="w-4 h-4 text-emerald-500" />
@@ -1437,12 +1331,20 @@ export const RepertoryWorkbench: React.FC<RepertoryWorkbenchProps> = ({
           })()}
         </div>
 
+        <div className="jcr-book-panel">
+          <ClinicalEditionBookView
+            rubrics={visibleCatalogRubrics}
+            selectedRubricIds={selectedRubrics.map((rubric) => rubric.rubricId)}
+            onToggleRubric={handleToggleRubric}
+          />
+        </div>
+
         {/* Collapsible Clinical Rubrics Catalog */}
         {(() => {
           const resolvedCatalogExpanded = isCatalogExpanded !== null ? isCatalogExpanded : (selectedRubrics.length <= 6);
 
           return (
-            <div className="bg-white/70 backdrop-blur-md rounded-3xl border border-slate-200/80 p-6 flex flex-col gap-4 shadow-xs">
+            <div className="jcr-catalog-panel bg-white/70 backdrop-blur-md rounded-3xl border border-slate-200/80 p-6 flex flex-col gap-4 shadow-xs">
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                 <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
                   <BookOpen className="w-4 h-4 text-emerald-500" />
@@ -1691,7 +1593,8 @@ export const RepertoryWorkbench: React.FC<RepertoryWorkbenchProps> = ({
         })()}
       </div>
       {/* CENTER COLUMN: Active Workbench & Scoring (Col Span 4) */}
-      <div className="lg:col-span-4 flex flex-col gap-4 order-1 lg:order-2 lg:overflow-y-auto lg:h-full pb-6 pr-1 scrollbar-thin">
+      <button type="button" onPointerDown={clinicalLayout.beginLeftResize} onDoubleClick={clinicalLayout.resetLayout} className="jcr-resizer jcr-resizer--left" aria-label="Resize clinical browser and analysis canvas"><span /><span /><span /></button>
+      <div className="jcr-canvas flex flex-col gap-4 pb-6 pr-1 scrollbar-thin">
         
         {/* Active Symptoms Panel */}
         <div className="bg-white/70 backdrop-blur-md rounded-3xl border border-slate-200/80 p-6 space-y-4 shadow-xs text-left">
@@ -1782,6 +1685,25 @@ export const RepertoryWorkbench: React.FC<RepertoryWorkbenchProps> = ({
             <div className="space-y-4">
               
               {/* Remedies Bar Chart List */}
+              <RemedyScoreBarChart
+                scores={scoringResult.topRemedies.map((remedy) => ({
+                  remedy: remedy.remedyId,
+                  score: remedy.score,
+                  coverage: remedy.coverageRatio || `${remedy.matches}/${selectedRubrics.length}`,
+                }))}
+                onSelectRemedy={(remedy) => {
+                  setActiveReasoningRemedyId(remedy);
+                  setActiveRemedyDetails(remedy);
+                }}
+              />
+              <ClinicalScoreAuditPanel
+                result={scoringResult}
+                selectedRubricCount={selectedRubrics.length}
+                onSelectRemedy={(remedy) => {
+                  setActiveReasoningRemedyId(remedy);
+                  setActiveRemedyDetails(remedy);
+                }}
+              />
               <div className="space-y-2">
                 {scoringResult.topRemedies.slice(0, 5).map((rem, idx) => {
                   const maxScore = scoringResult.topRemedies[0].score || 1;
@@ -1900,7 +1822,8 @@ export const RepertoryWorkbench: React.FC<RepertoryWorkbenchProps> = ({
       </div>
 
       {/* RIGHT COLUMN: Clinical Reasoning Engine (Col Span 3) */}
-      <div className="lg:col-span-3 flex flex-col gap-4 order-3 lg:order-3 text-left lg:overflow-y-auto lg:h-full pb-6 pr-1 scrollbar-thin">
+      <button type="button" onPointerDown={clinicalLayout.beginRightResize} onDoubleClick={clinicalLayout.resetLayout} className="jcr-resizer jcr-resizer--right" aria-label="Resize analysis canvas and clinical inspector"><span /><span /><span /></button>
+      <div className="jcr-inspector flex flex-col gap-4 text-left pb-6 pr-1 scrollbar-thin">
         <div className="bg-white/70 backdrop-blur-md rounded-3xl border border-slate-200/80 p-6 space-y-4 shadow-xs">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3 flex-wrap gap-2">
             <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
@@ -2054,6 +1977,25 @@ export const RepertoryWorkbench: React.FC<RepertoryWorkbenchProps> = ({
         </div>
       </div>
       </div>
+
+      <div className="jcr-potency-panel">
+        <PotencySelectionHelper
+          remedy={activeReasoningRemedyId || scoringResult?.topRemedies[0]?.remedyId || null}
+          patientName={loadedPatient?.name || null}
+          onStageDraft={(draft) => {
+            const summary = `Clinician-selected prescription draft\nPatient: ${loadedPatient?.name || 'Unlinked'}\nRemedy: ${draft.remedy}\nPotency: ${draft.potency}\nRepetition: ${draft.repetition}\n${draft.note}`;
+            if (onSendToTreatmentPlanner) onSendToTreatmentPlanner(summary);
+          }}
+        />
+      </div>
+
+      {!reasoningSummary && (clinicalLayout.canvasMode === 'materia-medica' || clinicalLayout.canvasMode === 'timeline' || clinicalLayout.canvasMode === 'review') && (
+        <section className="jcr-focused-empty">
+          <BookOpen aria-hidden="true" />
+          <h3>{clinicalLayout.canvasMode === 'materia-medica' ? 'Materia Medica workspace' : clinicalLayout.canvasMode === 'timeline' ? 'Longitudinal case timeline' : 'Clinical validation review'}</h3>
+          <p>Select one or more governed rubrics to activate this clinical workspace. Existing analysis, provenance and safety checks will appear here without changing the saved case.</p>
+        </section>
+      )}
 
       {/* MODIFIER CONFIG POPUP MODAL */}
       {modifyingSymptom && (() => {
@@ -2263,7 +2205,7 @@ export const RepertoryWorkbench: React.FC<RepertoryWorkbenchProps> = ({
 
       {/* CLINICAL INTELLIGENCE DOCK */}
       {reasoningSummary && activeReasoningRemedyId && (
-        <div className="bg-white/80 backdrop-blur-md rounded-3xl border border-slate-200/80 p-6 space-y-6 mt-6 shadow-sm">
+        <div className="jcr-intelligence-dock bg-white/80 backdrop-blur-md rounded-3xl border border-slate-200/80 p-6 space-y-6 mt-6 shadow-sm">
           {/* Dock Tab Selector */}
           <div className="flex border-b border-slate-200/60 pb-3 gap-2 overflow-x-auto">
             {[

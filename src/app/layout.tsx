@@ -1,41 +1,37 @@
 import type { Metadata } from "next";
-import { Plus_Jakarta_Sans, Inter, Playfair_Display } from "next/font/google";
+import localFont from "next/font/local";
 import { headers } from "next/headers";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import ScrollProvider from "@/components/ScrollProvider";
-import CursorOrb from "@/components/CursorOrb";
 import WhatsAppButton from "@/components/WhatsAppButton";
 import LucyButton from "@/components/LucyButton";
-import ClientCanvasWrapper from "@/components/ClientCanvasWrapper";
 import "./globals.css";
 
-const plusJakartaSans = Plus_Jakarta_Sans({
+const plusJakartaSans = localFont({
+  src: "./fonts/PlusJakartaSans-Variable.ttf",
   variable: "--font-plus-jakarta",
-  subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700", "800"],
+  weight: "300 800",
   display: "swap",
 });
 
-const inter = Inter({
+const inter = localFont({
+  src: "./fonts/Inter-Variable.ttf",
   variable: "--font-inter",
-  subsets: ["latin"],
-  weight: ["300", "400", "500", "600"],
+  weight: "300 600",
   display: "swap",
 });
 
-const playfairDisplay = Playfair_Display({
+const playfairDisplay = localFont({
+  src: "./fonts/PlayfairDisplay-Variable.ttf",
   variable: "--font-playfair",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+  weight: "400 700",
   display: "swap",
 });
-
-
 
 export const metadata: Metadata = {
   title: "Homeo Healthcare | Advanced Homeopathic Care for Modern Life",
-  description: "Experience next-generation personalized homeopathic healing driven by science and deep compassion. Book clinical and online consultations with Dr. Narayan Jethwani.",
+  description: "Physician-led individualized homeopathic care with transparent care pathways, structured follow-up and in-person or online consultations with Dr. Narayan Jethwani.",
   manifest: "/manifest.json",
   keywords: [
     "Homeopathy",
@@ -58,7 +54,7 @@ export const metadata: Metadata = {
   },
   openGraph: {
     title: "Homeo Healthcare | Advanced Homeopathic Care for Modern Life",
-    description: "Experience next-generation personalized homeopathic healing driven by science and deep compassion.",
+    description: "Physician-led individualized homeopathic care with transparent pathways and structured follow-up.",
     url: "https://homeo.healthcare",
     siteName: "Homeo Healthcare",
     locale: "en_US",
@@ -135,12 +131,6 @@ export default async function RootLayout({
       <body className="min-h-full flex flex-col font-sans bg-pearl text-[#1A2421]">
         <ScrollProvider>
           <div className="relative min-h-screen w-full overflow-x-hidden flex flex-col justify-between">
-            {/* Dynamic Interactive WebGL Background */}
-            <ClientCanvasWrapper />
-
-            {/* Custom Physics Cursor & Ambient Glowing Orb */}
-            {!isPortal && <CursorOrb />}
-
             {/* Navigation Bar */}
             {!isPortal && <Navbar />}
 

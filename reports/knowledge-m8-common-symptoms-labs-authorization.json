@@ -1,7 +1,7 @@
 {
   "milestoneId": "M8",
   "packageId": "KEP4-PACKAGE-M8-COMMON-SYMPTOMS-LABS-001",
-  "generatedAt": "2026-08-01T09:10:27.501Z",
+  "generatedAt": "2026-09-01T09:01:23.861Z",
   "status": "pending_authorization",
   "governance": {
     "program": "KEP-4",
@@ -33,7 +33,7 @@
       "primaryCitationId": "CIT-0073"
     },
     {
-      "entityId": "S0005",
+      "entityId": "S0105",
       "slug": "back-pain",
       "entityType": "symptom",
       "version": "1.1.0",
@@ -47,7 +47,7 @@
       "primaryCitationId": "CIT-0073"
     },
     {
-      "entityId": "S0007",
+      "entityId": "S0107",
       "slug": "dry-cough",
       "entityType": "symptom",
       "version": "1.1.0",
@@ -75,7 +75,7 @@
       "primaryCitationId": "CIT-0078"
     },
     {
-      "entityId": "S0014",
+      "entityId": "S0114",
       "slug": "itching",
       "entityType": "symptom",
       "version": "1.1.0",
@@ -168,5 +168,5 @@
     "passedCaseCount": 190,
     "failedCaseCount": 0
   },
-  "packageSha256": "9a70d87db1c68eb99482bf1e9b296d3362c8f1aed2b71c4e238ce01752c6ab7a"
+  "packageSha256": "d94361629652594b801d6ba082ea5d8de8f5d9ca679bb8f31232a2a675a33eee"
 }

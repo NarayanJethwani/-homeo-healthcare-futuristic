@@ -8,6 +8,8 @@ import { auth, db } from "@/lib/firebase";
 import { signInWithEmailAndPassword, createUserWithEmailAndPassword } from "firebase/auth";
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import Magnetic from "@/components/Magnetic";
+import AccessSupport from "@/components/access/AccessSupport";
+import Link from "next/link";
 
 export default function PatientLogin() {
   const router = useRouter();
@@ -24,6 +26,9 @@ export default function PatientLogin() {
   useEffect(() => {
     const isDark = document.documentElement.classList.contains("dark");
     setTheme(isDark ? "dark" : "light");
+    if (new URLSearchParams(window.location.search).get("mode") === "signup") {
+      setActiveTab("signup");
+    }
   }, []);
 
   const toggleTheme = () => {
@@ -87,6 +92,7 @@ export default function PatientLogin() {
             name: userName,
             role: "patient",
             patientId: "",
+            portalLinkStatus: "pending",
             createdAt: new Date().toISOString()
           });
         }
@@ -135,6 +141,7 @@ export default function PatientLogin() {
           name: name,
           role: "patient",
           patientId: "", // Pending manual link step
+          portalLinkStatus: "pending",
           createdAt: new Date().toISOString()
         });
 
@@ -222,6 +229,9 @@ export default function PatientLogin() {
       <div className="absolute w-[500px] h-[500px] rounded-full bg-gradient-to-tr from-lavender/5 to-transparent opacity-30 blur-[80px] bottom-[10%] right-[10%] pointer-events-none" />
 
       <div className="w-full max-w-md z-10 relative">
+        <Link href="/login" className="mb-5 inline-flex text-xs font-bold text-slate-600 hover:text-mint dark:text-slate-300">
+          ← Back to portal access
+        </Link>
         {/* Brand Header */}
         <div className="text-center mb-10">
           <div className="relative inline-flex items-center justify-center w-14 h-14 rounded-full bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/65 shadow-md mb-4 breathe">
@@ -356,28 +366,32 @@ export default function PatientLogin() {
             </div>
           </form>
 
-          {/* Local testing Mock Bypass options */}
-          <div className="mt-8 pt-6 border-t border-slate-200 dark:border-slate-800 text-center space-y-3">
-            <span className="text-[10px] text-slate-400 uppercase font-extrabold tracking-widest block">Local Test Bypass Mode</span>
-            <div className="flex gap-2.5">
-              <button
-                type="button"
-                onClick={() => handleBypass(true)}
-                className="flex-1 py-2 px-3 border border-purple-200 dark:border-purple-900/50 hover:bg-purple-50 dark:hover:bg-purple-950/20 text-[#7c3aed] text-[10px] font-bold rounded-xl transition-all cursor-pointer bg-white/20"
-              >
-                Bypass (Linked Aarav)
-              </button>
-              <button
-                type="button"
-                onClick={() => handleBypass(false)}
-                className="flex-1 py-2 px-3 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900/40 text-slate-600 dark:text-slate-400 text-[10px] font-bold rounded-xl transition-all cursor-pointer bg-white/20"
-              >
-                Bypass (Unlinked User)
-              </button>
+          {process.env.NODE_ENV !== "production" && (
+            <div className="mt-8 pt-6 border-t border-slate-200 dark:border-slate-800 text-center space-y-3">
+              <span className="text-[10px] text-slate-400 uppercase font-extrabold tracking-widest block">Local Test Bypass Mode</span>
+              <div className="flex gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => handleBypass(true)}
+                  className="flex-1 py-2 px-3 border border-purple-200 dark:border-purple-900/50 hover:bg-purple-50 dark:hover:bg-purple-950/20 text-[#7c3aed] text-[10px] font-bold rounded-xl transition-all cursor-pointer bg-white/20"
+                >
+                  Bypass (Linked Aarav)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleBypass(false)}
+                  className="flex-1 py-2 px-3 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900/40 text-slate-600 dark:text-slate-400 text-[10px] font-bold rounded-xl transition-all cursor-pointer bg-white/20"
+                >
+                  Bypass (Unlinked User)
+                </button>
+              </div>
             </div>
-          </div>
+          )}
 
         </motion.div>
+        <div className="mt-6">
+          <AccessSupport compact />
+        </div>
       </div>
     </div>
   );

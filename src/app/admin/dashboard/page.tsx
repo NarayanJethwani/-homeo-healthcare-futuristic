@@ -1,9 +1,12 @@
 "use client";
 
-import { CARE_LEVELS_DETAILS, normalizeCareLevelName, getCareLevelDisplayName } from "@/lib/pricingConfig";
+import { CARE_LEVELS_DETAILS, CARE_PLAN_CATALOG, CARE_PLAN_CATALOG_VERSION, CARE_PLAN_IDS, calculateCarePlanTotal, calculateContinuityCareTotal, formatCarePlanDuration, normalizeCareLevelName, type CarePlanId } from "@/lib/pricingConfig";
+import { INDIA_STATES, findIndiaCity, findIndiaCityByKey, getIndiaCityOptions, makeIndiaLocationKey } from "@/lib/indiaLocations";
 
-import { useState, useEffect, useRef, useMemo, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import dynamic from "next/dynamic";
 import { 
@@ -13,12 +16,23 @@ import {
   BookOpen, Book, ChevronLeft, Maximize2, Minimize2, Receipt, Printer,
   Gauge, AlertTriangle, Check, X, Compass, Layers, History, Zap, TrendingUp, Workflow, Calendar,
   Network, Database, Cpu, GitBranch, Stethoscope, User, UploadCloud, Play, Mail, Mic, MicOff, Sun, Moon, IndianRupee,
-  Star, Copy, Edit, Info, Share2, Settings
+  Star, Copy, Edit, Info, Share2, Settings, Link2
 } from "lucide-react";
 const CIEWorkspace = dynamic(() => import("./CIEWorkspace"), {
   ssr: false,
   loading: () => <div className="p-8 text-center text-slate-400">Loading Clinical Intelligence Engine...</div>
 });
+const MedicalAcademyWorkspace = dynamic(
+  () => import("@/features/medical-academy/components/MedicalAcademyWorkspace"),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-full items-center justify-center bg-slate-100 text-sm text-slate-500 dark:bg-slate-950 dark:text-slate-400">
+        Loading HoloHuman™ Academy…
+      </div>
+    ),
+  },
+);
 import { REPERTORY_CHAPTERS, REMEDIES_METADATA, Rubric, BOERICKE_CHAPTERS, CLARKE_CHAPTERS, BOGER_CHAPTERS, KNERR_CHAPTERS, BOENNINGHAUSEN_CHAPTERS, GENTRY_CHAPTERS, SYNOPTIC_CHAPTERS, JAHR_CHAPTERS, LIPPE_CHAPTERS, HERING_SPECIALIZED_CHAPTERS, SEARCH_SYNONYMS, getRepertoryData, JETHWANI_SECTIONS, JETHWANI_REPERTORY_DATA as JETHWANI_REPERTORY_DATA_ORIG, JETHWANI_REMEDY_CONFIRMATIONS, calculateClinicalIndices, type JethwaniRubric, type JethwaniSymptomConfig, type ClinicalIndices, setRepertoryData } from "@/lib/repertoryData";
 import { isRubricScoringEnabled } from "@/features/repertory/scoring/repertoryScoringPolicy";
 import { getTopWorkbenchRemedyColumns, projectWorkbenchScores } from "@/features/repertory/scoring/repertoryWorkbenchScoring";
@@ -30,10 +44,15 @@ import {
   type RepertoryCatalogEntry,
 } from "@/features/repertory/components/RepertoryCatalogSelector";
 import { GroupedRepertoryResults } from "@/features/repertory/components/GroupedRepertoryResults";
+import { RemedyScoreBarChart } from "@/features/repertory/components/RemedyScoreBarChart";
+import { RemedyScoreTracePanel } from "@/features/repertory/components/RemedyScoreTracePanel";
+import { RepertoryBookView } from "@/features/repertory/components/RepertoryBookView";
+import { IntegratedMateriaMedicaWorkspace } from "@/features/repertory/components/IntegratedMateriaMedicaWorkspace";
+import { PotencySelectionHelper } from "@/features/repertory/components/PotencySelectionHelper";
 import { MATERIA_MEDICA_BOOKS, MateriaMedicaBook } from "@/lib/materiaMedicaData";
 import { ORGANON_EDITIONS, ORGANON_KNOWLEDGE_TREE, ORGANON_APHORISMS, ORGANON_CASES, ACTIVE_RECALL_EXERCISES, TIMELINE_STEPS } from "@/lib/organonData";
 import { db, auth } from "@/lib/firebase";
-import { collection, onSnapshot, query, orderBy, doc, updateDoc, setDoc, where, getDoc, getDocs, deleteDoc } from "firebase/firestore";
+import { collection, onSnapshot, query, orderBy, doc, updateDoc, setDoc, where, getDoc, getDocs } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
 import { getKnowledgeGraph, GraphNode } from "@/lib/knowledgeGraph";
 import { runIngestionSimulation, INGESTION_SOURCES } from "@/lib/ingestionPipeline";
@@ -42,6 +61,11 @@ import { REMEDY_LEARNING_DB, parseLearningTutorQuery, searchRemedies, compareFam
 import { simulateMateriaMedicaIngestion, CLASSICAL_SOURCES } from "@/lib/materiaMedicaIngestion";
 import { GENOME_REMEDY_DB } from "@/lib/remedyGenomeSchema";
 import { RepertoryWorkbench } from "@/features/repertory/components/RepertoryWorkbench";
+import {
+  ClinicalKnowledgeInspector,
+  ClinicalKnowledgeWorkspaceControls,
+  useClinicalWorkspaceLayout,
+} from "@/features/repertory/clinicalWorkspace";
 import { MateriaMedicaLibrary } from "@/features/materia-medica/components/library/MateriaMedicaLibrary";
 import { 
   getKnowledgeLinkForDisease, 
@@ -95,10 +119,20 @@ import {
   featureFlags,
 } from "../../../features/dashboard";
 import KeyboardShortcutsModal from "../../../features/dashboard/components/KeyboardShortcutsModal";
+import AppointmentSchedulerModal from "@/features/dashboard/components/AppointmentSchedulerModal";
+import CollectionLedgerWidget from "@/features/dashboard/components/CollectionLedgerWidget";
+import type { ClinicalAppointment } from "@/lib/appointmentService";
+import type { ClinicalActivity, ClinicalTask } from "@/lib/clinicalOperations";
 import {
   ClinicalCareFeeSimulator,
   type ClinicalCareSimulatorDecision,
 } from "@/components/doctor/ClinicalCareFeeSimulator";
+import {
+  evaluateIntakeClinicalSafety,
+  type IntakePregnancyStatus,
+  type IntakeRedFlagStatus,
+  type IntakeReviewStatus,
+} from "@/features/dashboard/application/intakeClinicalSafety";
 
 
 const ManageDoctorsPanel = dynamic(() => import("@/components/ManageDoctorsPanel"), {
@@ -212,6 +246,7 @@ interface Patient {
   folderUrl: string;
   folderId?: string;
   sheetUrl: string;
+  sheetId?: string;
   assignedDoctor: string;
   status: string;
   createdAt: string;
@@ -224,158 +259,34 @@ interface Patient {
   concessionApplied?: string;
   conditionsCount?: number;
   durationValue?: number;
+  durationUnit?: "day" | "week";
+  carePlanId?: CarePlanId;
+  carePlanCatalogVersion?: string;
   medicineAddons?: { id: string; type: string; details: string; amount: number }[];
   prescriptions?: any[];
 }
 
+const NEW_CASE_CARE_PLAN_IDS = CARE_PLAN_IDS;
+const DEFAULT_NEW_CASE_PLAN_ID: CarePlanId = "acute_mild_3d";
+const DEFAULT_NEW_CASE_CARE_LEVEL = CARE_PLAN_CATALOG[DEFAULT_NEW_CASE_PLAN_ID].title;
+const DEFAULT_NEW_CASE_PRICE = CARE_PLAN_CATALOG[DEFAULT_NEW_CASE_PLAN_ID].price;
+
 const INVOICE_TEMPLATES = [
-  {
-    group: "Acute & Wellness Care",
-    label: "Acute & Wellness Care · 1 week",
-    description: "Acute & Wellness Care — 1-week confirmed care period",
-    qty: 1,
-    unitPrice: 2000,
-  },
-  {
-    group: "Acute & Wellness Care",
-    label: "Acute & Wellness Care · 2 weeks",
-    description: "Acute & Wellness Care — 2-week confirmed care period",
-    qty: 2,
-    unitPrice: 2000,
-  },
-  {
-    group: "Acute & Wellness Care",
-    label: "Acute & Wellness Care · 4 weeks",
-    description: "Acute & Wellness Care — 4-week confirmed care period",
-    qty: 4,
-    unitPrice: 2000,
-  },
-  {
-    group: "Acute & Wellness Care",
-    label: "Acute & Wellness Care · 8 weeks",
-    description: "Acute & Wellness Care — 8-week confirmed care period",
-    qty: 8,
-    unitPrice: 2000,
-  },
-  {
-    group: "Acute & Wellness Care",
-    label: "Acute & Wellness Care · 12 weeks",
-    description: "Acute & Wellness Care — 12-week confirmed care period",
-    qty: 12,
-    unitPrice: 2000,
-  },
-  {
-    group: "Constitutional Care",
-    label: "Constitutional Care · 1 week",
-    description: "Constitutional Care — 1-week confirmed care period",
-    qty: 1,
-    unitPrice: 3000,
-  },
-  {
-    group: "Constitutional Care",
-    label: "Constitutional Care · 2 weeks",
-    description: "Constitutional Care — 2-week confirmed care period",
-    qty: 2,
-    unitPrice: 3000,
-  },
-  {
-    group: "Constitutional Care",
-    label: "Constitutional Care · 4 weeks",
-    description: "Constitutional Care — 4-week confirmed care period",
-    qty: 4,
-    unitPrice: 3000,
-  },
-  {
-    group: "Constitutional Care",
-    label: "Constitutional Care · 8 weeks",
-    description: "Constitutional Care — 8-week confirmed care period",
-    qty: 8,
-    unitPrice: 3000,
-  },
-  {
-    group: "Constitutional Care",
-    label: "Constitutional Care · 12 weeks",
-    description: "Constitutional Care — 12-week confirmed care period",
-    qty: 12,
-    unitPrice: 3000,
-  },
-  {
-    group: "Advanced Constitutional Care",
-    label: "Advanced Constitutional Care · 1 week",
-    description: "Advanced Constitutional Care — 1-week physician-confirmed care period",
-    qty: 1,
-    unitPrice: 5000,
-  },
-  {
-    group: "Advanced Constitutional Care",
-    label: "Advanced Constitutional Care · 2 weeks",
-    description: "Advanced Constitutional Care — 2-week confirmed care period",
-    qty: 2,
-    unitPrice: 5000,
-  },
-  {
-    group: "Advanced Constitutional Care",
-    label: "Advanced Constitutional Care · 4 weeks",
-    description: "Advanced Constitutional Care — 4-week physician-confirmed care period",
-    qty: 4,
-    unitPrice: 5000,
-  },
-  {
-    group: "Advanced Constitutional Care",
-    label: "Advanced Constitutional Care · 8 weeks",
-    description: "Advanced Constitutional Care — 8-week physician-confirmed care period",
-    qty: 8,
-    unitPrice: 5000,
-  },
-  {
-    group: "Advanced Constitutional Care",
-    label: "Advanced Constitutional Care · 12 weeks",
-    description: "Advanced Constitutional Care — 12-week physician-confirmed care period",
-    qty: 12,
-    unitPrice: 5000,
-  },
-  {
-    group: "Complete Health Transformation",
-    label: "Complete Health Transformation · 1 week",
-    description: "Complete Health Transformation Program — 1-week clinician-assigned care period",
-    qty: 1,
-    unitPrice: 10000,
-  },
-  {
-    group: "Complete Health Transformation",
-    label: "Complete Health Transformation · 2 weeks",
-    description: "Complete Health Transformation Program — 2-week clinician-assigned care period",
-    qty: 2,
-    unitPrice: 10000,
-  },
-  {
-    group: "Complete Health Transformation",
-    label: "Complete Health Transformation · 4 weeks",
-    description: "Complete Health Transformation Program — 4-week clinician-assigned care period",
-    qty: 4,
-    unitPrice: 10000,
-  },
-  {
-    group: "Complete Health Transformation",
-    label: "Complete Health Transformation · 8 weeks",
-    description: "Complete Health Transformation Program — 8-week clinician-assigned care period",
-    qty: 8,
-    unitPrice: 10000,
-  },
-  {
-    group: "Complete Health Transformation",
-    label: "Complete Health Transformation · 12 weeks",
-    description: "Complete Health Transformation Program — 12-week clinician-assigned care period",
-    qty: 12,
-    unitPrice: 10000,
-  },
-  {
-    group: "Clinical support and delivery",
-    label: "Priority Acute Support · 1 week",
-    description: "Priority Acute Support — 1-week physician-assigned add-on",
-    qty: 1,
-    unitPrice: 2000,
-  },
+  ...NEW_CASE_CARE_PLAN_IDS.flatMap((planId) => {
+    const plan = CARE_PLAN_CATALOG[planId];
+    const durations = plan.family === "acute" ? [1] : [1, 2, 4, 8, 12];
+    return durations.map((weeks) => {
+      const total = calculateCarePlanTotal(planId, weeks).total;
+      const duration = plan.family === "acute" ? formatCarePlanDuration(plan) : `${weeks} ${weeks === 1 ? "week" : "weeks"}`;
+      return {
+        group: plan.title,
+        label: `${plan.title} · ${duration}`,
+        description: `${plan.title} — physician-confirmed ${duration} care period; reassessment required`,
+        qty: 1,
+        unitPrice: total,
+      };
+    });
+  }),
   {
     group: "Clinical support and delivery",
     label: "Domestic medicine preparation & delivery",
@@ -900,33 +811,30 @@ const getCareLevelKey = (level: string) => {
   return normalizeCareLevelName(level);
 };
 
-const getCareLevelRate = (level: string, cycle: string, conditions: number = 1) => {
-  const key = getCareLevelKey(level);
-  const isWeekly = cycle === "Weekly";
-  const basePrice = isWeekly ? CARE_LEVELS_DETAILS[key].weeklyPrice : CARE_LEVELS_DETAILS[key].monthlyPrice;
-  void conditions;
-  return basePrice;
-};
-
 const calculatePlannerPricing = (
   level: string,
   cycle: "monthly" | "weekly",
   duration: number,
   conditions: number
 ) => {
+  void conditions;
   const details = CARE_LEVELS_DETAILS[level as keyof typeof CARE_LEVELS_DETAILS] || CARE_LEVELS_DETAILS.focused;
-  const basePrice = cycle === "weekly" ? details.weeklyPrice : details.monthlyPrice;
+  const durationWeeks = cycle === "weekly" ? duration : duration * 4;
+  const continuity = calculateContinuityCareTotal(details.weeklyPrice, durationWeeks);
+  const basePrice = details.weeklyPrice;
   const surcharge = 0;
   const adjustedBasePrice = basePrice;
-  const rawTotal = adjustedBasePrice * duration;
-  const discountPercent = 0;
-  const discountAmount = 0;
+  const listTotal = continuity.listTotal;
+  const rawTotal = continuity.total;
+  const discountPercent = continuity.discountPercent;
+  const discountAmount = continuity.discountAmount;
   const finalPriceBeforeConcession = rawTotal;
   
   return {
     basePrice,
     surcharge,
     adjustedBasePrice,
+    listTotal,
     rawTotal,
     discountPercent,
     discountAmount,
@@ -945,7 +853,7 @@ const TABS_DEFINITION = [
   { id: "treatment-planner", label: "Treatment Planner", icon: IndianRupee, gradient: "from-emerald-600 to-teal-500", shadow: "shadow-[0_4px_12px_rgba(16,185,129,0.3)]", inactiveText: "text-slate-650 hover:text-emerald-600 hover:bg-emerald-50 bg-transparent" },
   { id: "nexus-atlas", label: "Nexus Atlas", icon: Network, gradient: "from-violet-600 to-fuchsia-600", shadow: "shadow-[0_4px_12px_rgba(139,92,246,0.3)]", inactiveText: "text-slate-650 hover:text-violet-600 hover:bg-violet-50 bg-transparent" },
   { id: "cie", label: "Clinical OS", icon: Activity, gradient: "from-emerald-500 to-teal-500", shadow: "shadow-[0_4px_12px_rgba(16,185,129,0.3)]", inactiveText: "text-slate-650 hover:text-emerald-600 hover:bg-emerald-50 bg-transparent" },
-  { id: "medical-academy", label: "Medical Academy", icon: Award, gradient: "from-blue-600 to-indigo-600", shadow: "shadow-[0_4px_12px_rgba(37,99,235,0.3)]", inactiveText: "text-slate-650 hover:text-blue-600 hover:bg-blue-50 bg-transparent" },
+  { id: "medical-academy", label: "HoloHuman™ Academy", icon: Award, gradient: "from-teal-600 to-cyan-600", shadow: "shadow-[0_4px_12px_rgba(13,148,136,0.3)]", inactiveText: "text-slate-650 hover:text-teal-600 hover:bg-teal-50 bg-transparent" },
   { id: "learning-hub", label: "Learning Hub", icon: Award, gradient: "from-fuchsia-500 to-purple-600", shadow: "shadow-[0_4px_12px_rgba(217,70,239,0.3)]", inactiveText: "text-slate-650 hover:text-fuchsia-600 hover:bg-fuchsia-50 bg-transparent" },
   { id: "communication", label: "Communications", icon: Send, gradient: "from-cyan-500 to-teal-500", shadow: "shadow-[0_4px_12px_rgba(6,182,212,0.3)]", inactiveText: "text-slate-650 hover:text-cyan-600 hover:bg-cyan-50 bg-transparent" },
   { id: "ai-router", label: "AI Router Settings", icon: Cpu, gradient: "from-slate-700 to-slate-800", shadow: "shadow-[0_4px_12px_rgba(71,85,105,0.3)]", inactiveText: "text-slate-650 hover:text-slate-800 hover:bg-slate-100 bg-transparent" },
@@ -957,10 +865,58 @@ export default function AdminDashboard() {
   const [session, setSession] = useState<UserSession | null>(null);
   const isSuperAdmin = session?.role === "admin" || (session?.role && normalizeRole(session.role) === "super-admin");
   const [activeTab, setActiveTab] = useState<"dashboard" | "intake" | "patients" | "diagnostics" | "analyzer" | "diet-lifestyle" | "treatment-planner" | "nexus-atlas" | "learning-hub" | "communication" | "ai-router" | "health-intelligence" | "cie" | "team" | "medical-academy">("dashboard");
+  const [appointments, setAppointments] = useState<ClinicalAppointment[]>([]);
+  const [appointmentsLoading, setAppointmentsLoading] = useState(false);
+  const [appointmentsError, setAppointmentsError] = useState("");
+  const [isAppointmentModalOpen, setIsAppointmentModalOpen] = useState(false);
+  const [editingAppointment, setEditingAppointment] = useState<ClinicalAppointment | null>(null);
+  const [confirmedPayments, setConfirmedPayments] = useState<any[]>([]);
+  const [clinicalTasks, setClinicalTasks] = useState<ClinicalTask[]>([]);
+  const [clinicalActivities, setClinicalActivities] = useState<ClinicalActivity[]>([]);
+
+  const refreshAppointments = async () => {
+    setAppointmentsLoading(true);
+    setAppointmentsError("");
+    try {
+      const response = await fetch("/api/appointments", { cache: "no-store" });
+      const result = await response.json();
+      if (!response.ok || !result.success) throw new Error(result.message || "Could not load appointments.");
+      setAppointments(result.appointments || []);
+    } catch (error: any) {
+      setAppointmentsError(error.message || "Could not load appointments.");
+    } finally {
+      setAppointmentsLoading(false);
+    }
+  };
+
+  const refreshConfirmedPayments = async () => {
+    try {
+      const date = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+      const response = await fetch(`/api/payments?date=${date}`, { cache: "no-store" });
+      const result = await response.json();
+      if (response.ok && result.success) setConfirmedPayments(result.payments || []);
+    } catch {
+      setConfirmedPayments([]);
+    }
+  };
+
+  const refreshClinicalWork = async () => {
+    try {
+      const [tasksResponse, activityResponse] = await Promise.all([fetch("/api/clinical-tasks", { cache: "no-store" }), fetch("/api/clinical-activity", { cache: "no-store" })]);
+      const [tasksResult, activityResult] = await Promise.all([tasksResponse.json(), activityResponse.json()]);
+      if (tasksResponse.ok && tasksResult.success) setClinicalTasks(tasksResult.tasks || []);
+      if (activityResponse.ok && activityResult.success) setClinicalActivities(activityResult.activities || []);
+    } catch {
+      setClinicalTasks([]); setClinicalActivities([]);
+    }
+  };
+
+  useEffect(() => { void refreshAppointments(); void refreshConfirmedPayments(); void refreshClinicalWork(); }, []);
   const [nexusSubTab, setNexusSubTab] = useState<"repertory" | "mind-map" | "materia-medica">("repertory");
   const [cieSubTab, setCieSubTab] = useState<"cockpit" | "intake" | "miasms" | "reports">("cockpit");
   const [immersiveMode, setImmersiveMode] = useState(false);
   const [academyMode, setAcademyMode] = useState("dashboard");
+  const [academyExperience, setAcademyExperience] = useState<"original-atlas" | "study-workspace">("study-workspace");
   const [isDiagnosticsDrawerOpen, setIsDiagnosticsDrawerOpen] = useState(false);
   const [authReady, setAuthReady] = useState(false);
 
@@ -1037,6 +993,8 @@ export default function AdminDashboard() {
   const handleTriggerQuickAction = (actionKey: string) => {
     switch (actionKey) {
       case "new-patient":
+        setIsPlanningRegisteredPatient(false);
+        setPlanningPatientId("");
         setIsNewCaseModalOpen(true);
         break;
       case "ai-intake":
@@ -1049,7 +1007,7 @@ export default function AdminDashboard() {
         setActiveTab("treatment-planner");
         break;
       case "schedule-appointment":
-        setActiveTab("communication");
+        setIsAppointmentModalOpen(true);
         break;
       case "generate-invoice":
         if (patients.length > 0) {
@@ -1060,6 +1018,8 @@ export default function AdminDashboard() {
         }
         break;
       case "emergency-case":
+        setIsPlanningRegisteredPatient(false);
+        setPlanningPatientId("");
         setIsNewCaseModalOpen(true);
         alert("Emergency Case registration initialized.");
         break;
@@ -1100,6 +1060,7 @@ export default function AdminDashboard() {
       const list: any[] = [];
       snapshot.forEach((docSnap) => {
         const data = docSnap.data();
+        if (data.patientId) return;
         list.push({
           uid: docSnap.id,
           email: data.email || "",
@@ -1190,19 +1151,38 @@ export default function AdminDashboard() {
       const checkUrlTab = () => {
         const params = new URLSearchParams(window.location.search);
         const tabParam = params.get("tab");
+        const viewParam = params.get("view");
+        const academyModeParam = params.get("academy_mode") || params.get("academyMode");
+        const hideSidebarParam = params.get("hide_sidebar") || params.get("hideSidebar");
+        const academyExpParam = params.get("academy_experience") || params.get("academyExperience");
+
         const validTabs = [
           "dashboard", "intake", "patients", "diagnostics", "analyzer", 
           "diet-lifestyle", "treatment-planner", "nexus-atlas", "learning-hub", "communication", 
-          "ai-router", "health-intelligence", "cie"
+          "ai-router", "health-intelligence", "cie", "medical-academy"
         ];
         
-        if (tabParam && validTabs.includes(tabParam)) {
+        if (viewParam === "medical-academy" || tabParam === "medical-academy") {
+          setActiveTab("medical-academy");
+        } else if (tabParam && validTabs.includes(tabParam)) {
           setActiveTab(tabParam as any);
         } else {
           const hash = window.location.hash.replace("#", "");
-          if (hash && validTabs.includes(hash)) {
+          if (hash === "medical-academy" || (hash && validTabs.includes(hash))) {
             setActiveTab(hash as any);
           }
+        }
+
+        if (academyModeParam) {
+          setAcademyMode(academyModeParam);
+        }
+
+        if (hideSidebarParam === "true" || hideSidebarParam === "1") {
+          setIsSidebarCollapsed(true);
+        }
+
+        if (academyExpParam === "study-workspace" || academyExpParam === "original-atlas") {
+          setAcademyExperience(academyExpParam);
         }
       };
       
@@ -1210,17 +1190,7 @@ export default function AdminDashboard() {
       window.addEventListener("hashchange", checkUrlTab);
       return () => window.removeEventListener("hashchange", checkUrlTab);
     }
-  }, []);
-
-  useEffect(() => {
-    const handleIframeMessage = (event: MessageEvent) => {
-      if (event.data?.type === "toggle-immersive-mode") {
-        setImmersiveMode(!!event.data.active);
-      }
-    };
-    window.addEventListener("message", handleIframeMessage);
-    return () => window.removeEventListener("message", handleIframeMessage);
-  }, []);
+  }, [setIsSidebarCollapsed]);
 
   useEffect(() => {
     const fetchClinicians = async () => {
@@ -1229,10 +1199,13 @@ export default function AdminDashboard() {
         const list: Clinician[] = [];
         querySnapshot.forEach((docSnap) => {
           const data = docSnap.data();
+          const rawRole = String(data.role || "").toLowerCase();
+          if (!["doctor", "admin", "super-admin", "clinical-reviewer"].includes(rawRole)) return;
+          const role = normalizeRole(rawRole);
           list.push({
             uid: docSnap.id,
             name: data.name || data.displayName || data.email || "Clinician",
-            role: data.role || "doctor",
+            role,
             email: data.email || ""
           });
         });
@@ -1273,25 +1246,12 @@ export default function AdminDashboard() {
   const chatEndRef = useRef<HTMLDivElement>(null);
   const recognitionRef = useRef<any>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const academyIframeRef = useRef<HTMLIFrameElement>(null);
-
   useEffect(() => {
     if (chatEndRef.current) {
       chatEndRef.current.scrollIntoView({ behavior: "smooth" });
     }
   }, [intakeChatMessages]);
 
-  useEffect(() => {
-    if (activeTab === "medical-academy" && academyIframeRef.current?.contentWindow) {
-      academyIframeRef.current.contentWindow.postMessage({
-        type: "cios-settings-sync",
-        theme,
-        fontSize: globalFontSize,
-        zoomLevel: globalLayoutZoom,
-        readingWidth: globalReadingWidth
-      }, "*");
-    }
-  }, [activeTab, theme, globalFontSize, globalLayoutZoom, globalReadingWidth]);
   const [intakeInterviewIndex, setIntakeInterviewIndex] = useState<number>(0);
   const [intakeChatInput, setIntakeChatInput] = useState<string>("");
   const [intakeInterviewActive, setIntakeInterviewActive] = useState<boolean>(false);
@@ -1300,14 +1260,14 @@ export default function AdminDashboard() {
 
   // Step 3: Constitutional Capture States
   const [constMentalState, setConstMentalState] = useState<string>("");
-  const [constEmotionalPattern, setConstEmotionalPattern] = useState<string>("Anxious/Restless");
-  const [constThermalState, setConstThermalState] = useState<"Hot" | "Chilly" | "Mixed">("Mixed");
+  const [constEmotionalPattern, setConstEmotionalPattern] = useState<string>("");
+  const [constThermalState, setConstThermalState] = useState<"Not recorded" | "Hot" | "Chilly" | "Mixed">("Not recorded");
   const [constFoodDesires, setConstFoodDesires] = useState<string>("");
   const [constFoodAversions, setConstFoodAversions] = useState<string>("");
   const [constSleepPattern, setConstSleepPattern] = useState<string>("");
   const [constDreams, setConstDreams] = useState<string>("");
-  const [constEnergyLevel, setConstEnergyLevel] = useState<number>(6);
-  const [constMiasmIndicators, setConstMiasmIndicators] = useState<string[]>(["Psora"]);
+  const [constEnergyLevel, setConstEnergyLevel] = useState<number | null>(null);
+  const [constMiasmIndicators, setConstMiasmIndicators] = useState<string[]>([]);
 
   // Step 4: Diagnostic Clues States
   const [diagDiagnosis, setDiagDiagnosis] = useState<string>("");
@@ -1315,6 +1275,13 @@ export default function AdminDashboard() {
   const [diagImaging, setDiagImaging] = useState<string>("");
   const [diagPastTreatments, setDiagPastTreatments] = useState<string>("");
   const [diagCurrentMeds, setDiagCurrentMeds] = useState<string>("");
+  const [intakeMedicationReviewStatus, setIntakeMedicationReviewStatus] = useState<IntakeReviewStatus>("not-reviewed");
+  const [intakeAllergyReviewStatus, setIntakeAllergyReviewStatus] = useState<IntakeReviewStatus>("not-reviewed");
+  const [intakeAllergies, setIntakeAllergies] = useState<string>("");
+  const [intakeRedFlagStatus, setIntakeRedFlagStatus] = useState<IntakeRedFlagStatus>("not-screened");
+  const [intakeRedFlagDetails, setIntakeRedFlagDetails] = useState<string>("");
+  const [intakePregnancyStatus, setIntakePregnancyStatus] = useState<IntakePregnancyStatus>("not-assessed");
+  const [intakeSafetyMessage, setIntakeSafetyMessage] = useState<string>("");
 
   // Navigation and Sizing Controls
   const [intakeStep, setIntakeStep] = useState<number>(1);
@@ -1530,6 +1497,29 @@ export default function AdminDashboard() {
 
   // Triggering authentic analysis
   const handleSmartAction = async (subTask: string) => {
+    const hpiAnswerCount = intakeChatMessages.filter(message => message.sender === "user").length;
+    const safetyAssessment = evaluateIntakeClinicalSafety({
+      complaint: intakeComplaint,
+      hpiAnswerCount,
+      medicationsStatus: intakeMedicationReviewStatus,
+      medications: diagCurrentMeds,
+      allergiesStatus: intakeAllergyReviewStatus,
+      allergies: intakeAllergies,
+      redFlagStatus: intakeRedFlagStatus,
+      redFlagDetails: intakeRedFlagDetails,
+      pregnancyStatus: intakePregnancyStatus,
+    });
+    if (!safetyAssessment.canSynthesize) {
+      setSynthesisOutput(null);
+      setIntakeResult(null);
+      setIntakeSafetyMessage(
+        [...safetyAssessment.blockingReasons, ...safetyAssessment.missingRequirements].join(" "),
+      );
+      setIntakeStep(4);
+      return;
+    }
+
+    setIntakeSafetyMessage("");
     setIsIntakeLoading(true);
     try {
       const activePatient = selectedPatientId ? patients.find((p) => p.id === selectedPatientId) : null;
@@ -1540,18 +1530,18 @@ export default function AdminDashboard() {
 
       const bodyPayload = {
         complaint: intakeComplaint,
-        thermalGenerals: `State: ${constThermalState}. Food Desires: ${constFoodDesires}. Food Aversions: ${constFoodAversions}. Sleep: ${constSleepPattern}. Dreams: ${constDreams}. Energy Level: ${constEnergyLevel}/10. Miasms: ${constMiasmIndicators.join(", ")}`,
+        thermalGenerals: `State: ${constThermalState}. Food Desires: ${constFoodDesires || "Not recorded"}. Food Aversions: ${constFoodAversions || "Not recorded"}. Sleep: ${constSleepPattern || "Not recorded"}. Dreams: ${constDreams || "Not recorded"}. Energy Level: ${constEnergyLevel === null ? "Not recorded" : `${constEnergyLevel}/10`}. Miasms: ${constMiasmIndicators.join(", ") || "Not recorded"}`,
         mentalProfile: `State: ${constMentalState}. Pattern: ${constEmotionalPattern}`,
-        suppressionHistory: `Past: ${diagPastTreatments || 'None'}. Current Meds: ${diagCurrentMeds || 'None'}`,
+        suppressionHistory: `Past treatment: ${diagPastTreatments || "Not recorded"}. Current medicines: ${intakeMedicationReviewStatus === "none-known" ? "None reported after review" : diagCurrentMeds || "Reviewed; details not entered"}. Allergies: ${intakeAllergyReviewStatus === "none-known" ? "None reported after review" : intakeAllergies || "Reviewed; details not entered"}.`,
         patientInfo: activePatient ? {
           name: activePatient.name,
           age: activePatient.age,
           gender: activePatient.gender,
-          complaint: activePatient.complaint
+          complaint: intakeComplaint || activePatient.complaint
         } : {
-          name: "34-year-old Patient",
-          age: "34",
-          gender: "Female",
+          name: "Unlinked intake",
+          age: "Not recorded",
+          gender: "Not recorded",
           complaint: intakeComplaint
         },
         chatAnswers: chatAnswersText,
@@ -1562,6 +1552,15 @@ export default function AdminDashboard() {
           pastTreatments: diagPastTreatments,
           currentMeds: diagCurrentMeds
         },
+        clinicalSafety: {
+          hpiAnswerCount,
+          medicationsStatus: intakeMedicationReviewStatus,
+          allergiesStatus: intakeAllergyReviewStatus,
+          allergies: intakeAllergies,
+          redFlagStatus: intakeRedFlagStatus,
+          redFlagDetails: intakeRedFlagDetails,
+          pregnancyStatus: intakePregnancyStatus,
+        },
         smartActionType: subTask
       };
 
@@ -1570,10 +1569,16 @@ export default function AdminDashboard() {
         const parsed = JSON.parse(data.analysis);
         setSynthesisOutput(parsed);
         setIntakeResult(parsed);
+      } else {
+        setSynthesisOutput(null);
+        setIntakeResult(null);
+        setIntakeSafetyMessage(data.error || "AI synthesis could not be completed safely.");
       }
     } catch (err) {
       console.error(err);
-      alert("AI analysis complete: loaded diagnostic matching layers.");
+      setSynthesisOutput(null);
+      setIntakeResult(null);
+      setIntakeSafetyMessage("AI synthesis failed. No clinical inference or repertory data was generated.");
     } finally {
       setIsIntakeLoading(false);
     }
@@ -1581,6 +1586,11 @@ export default function AdminDashboard() {
 
   // Kent Rubrics transport mapping helper
   const transportCaseToRepertory = (recommendedRubrics: string[]) => {
+    if (!intakeSafetyAssessment.canSynthesize || !synthesisOutput || recommendedRubrics.length === 0) {
+      setIntakeSafetyMessage("Complete the clinical safety gate and generate evidence-based rubrics before transport to the repertory.");
+      setIntakeStep(4);
+      return;
+    }
     const newRubrics: JethwaniSymptomConfig[] = [];
     recommendedRubrics.forEach((rubStr) => {
       const lower = rubStr.toLowerCase();
@@ -1633,17 +1643,6 @@ export default function AdminDashboard() {
         });
       }
     });
-
-    if (newRubrics.length === 0) {
-      if (intakeComplaint.toLowerCase().includes("stress")) {
-        newRubrics.push({ rubricId: "jeth_a_burnout", severity: 7, frequency: "frequent", impact: "moderate" });
-        newRubrics.push({ rubricId: "jeth_a_anticipatory_dread", severity: 6, frequency: "occasional", impact: "mild" });
-      } else if (intakeComplaint.toLowerCase().includes("migraine")) {
-        newRubrics.push({ rubricId: "jeth_d_migraine_throbbing", severity: 8, frequency: "occasional", impact: "severe" });
-      } else if (intakeComplaint.toLowerCase().includes("anxiety")) {
-        newRubrics.push({ rubricId: "jeth_a_anticipatory_dread", severity: 7, frequency: "frequent", impact: "moderate" });
-      }
-    }
 
     setSelectedJethwaniRubrics(newRubrics);
     if (constThermalState === "Chilly") {
@@ -1773,6 +1772,11 @@ export default function AdminDashboard() {
   const [isEduLoading, setIsEduLoading] = useState(false);
 
   const [patients, setPatients] = useState<Patient[]>([]);
+  const [deletingPatientId, setDeletingPatientId] = useState("");
+  const [deleteTargetPatient, setDeleteTargetPatient] = useState<Patient | null>(null);
+  const [deleteClinicalFilesOption, setDeleteClinicalFilesOption] = useState<boolean>(true);
+  const [deleteConfirmInput, setDeleteConfirmInput] = useState<string>("");
+  const [isDeletingPatient, setIsDeletingPatient] = useState<boolean>(false);
   const [sheetOpeningMode, setSheetOpeningMode] = useState<"real" | "mock">("real");
 
   // Load sheet opening mode on mount
@@ -1864,7 +1868,7 @@ export default function AdminDashboard() {
         const patientRef = doc(db, "patients", selectedPatientId);
         await updateDoc(patientRef, updatedFields);
       }
-      
+
       // Update local state in all cases
       const updatedPatient = {
         ...targetPatient,
@@ -1905,7 +1909,32 @@ export default function AdminDashboard() {
   const [isRepertoryLoaded, setIsRepertoryLoaded] = useState(false);
   const [isRepertoryLoading, setIsRepertoryLoading] = useState(false);
   const [expandedRubricGroupKey, setExpandedRubricGroupKey] = useState<string | null>(null);
-  const [rubricPanelWidth, setRubricPanelWidth] = useState(460);
+  const [workspaceRemedy, setWorkspaceRemedy] = useState<string | null>(null);
+  const [focusedClassicalZone, setFocusedClassicalZone] = useState<"browser" | "analysis" | "vectors" | null>(null);
+  const [isClientMounted, setIsClientMounted] = useState(false);
+  const clinicalWorkspaceLayout = useClinicalWorkspaceLayout();
+
+  useEffect(() => {
+    setIsClientMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (!focusedClassicalZone) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.body.classList.add("has-focused-zone");
+    document.documentElement.classList.add("has-focused-zone");
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setFocusedClassicalZone(null);
+    };
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("keydown", closeOnEscape);
+      document.body.style.overflow = previousOverflow;
+      document.body.classList.remove("has-focused-zone");
+      document.documentElement.classList.remove("has-focused-zone");
+    };
+  }, [focusedClassicalZone]);
 
   const repertoryCatalogItems = useMemo<RepertoryCatalogEntry[]>(
     () => repertoryCatalogBase.map((entry) => ({
@@ -2011,37 +2040,6 @@ export default function AdminDashboard() {
       setSelectedChapter(chapters[0]);
     }
   }, [selectedRepertory, isRepertoryLoaded]);
-
-  useEffect(() => {
-    const savedWidth = Number(window.localStorage.getItem("homeo.classical-repertory-panel-width"));
-    if (Number.isFinite(savedWidth) && savedWidth >= 400 && savedWidth <= 640) {
-      setRubricPanelWidth(savedWidth);
-    }
-  }, []);
-
-  const beginRubricPanelResize = (event: ReactPointerEvent<HTMLButtonElement>) => {
-    if (window.innerWidth < 1280) return;
-    event.preventDefault();
-    const startX = event.clientX;
-    const startWidth = rubricPanelWidth;
-    let finalWidth = startWidth;
-    const handlePointerMove = (moveEvent: PointerEvent) => {
-      const maximumWidth = Math.min(640, Math.floor(window.innerWidth * 0.48));
-      finalWidth = Math.max(400, Math.min(maximumWidth, startWidth + moveEvent.clientX - startX));
-      setRubricPanelWidth(finalWidth);
-    };
-    const handlePointerUp = () => {
-      window.removeEventListener("pointermove", handlePointerMove);
-      window.removeEventListener("pointerup", handlePointerUp);
-      window.localStorage.setItem("homeo.classical-repertory-panel-width", String(finalWidth));
-      document.body.style.cursor = "";
-      document.body.style.userSelect = "";
-    };
-    document.body.style.cursor = "col-resize";
-    document.body.style.userSelect = "none";
-    window.addEventListener("pointermove", handlePointerMove);
-    window.addEventListener("pointerup", handlePointerUp);
-  };
 
   // Fullscreen escape key release and body scroll locking
   useEffect(() => {
@@ -2532,6 +2530,9 @@ export default function AdminDashboard() {
 
   // AI State
   const [selectedPatientId, setSelectedPatientId] = useState<string>("");
+  const consultationHref = selectedPatientId.trim()
+    ? `/admin/clinical/consultation?patientId=${encodeURIComponent(selectedPatientId.trim())}`
+    : "/admin/dashboard?tab=patients";
 
   // Sync export patient selection with active dashboard selection
   useEffect(() => {
@@ -2581,16 +2582,33 @@ export default function AdminDashboard() {
         setSelectedPatientId(patientParam);
       }
       const tabParam = params.get("tab");
+      const viewParam = params.get("view");
+      const academyModeParam = params.get("academy_mode") || params.get("academyMode");
+      const hideSidebarParam = params.get("hide_sidebar") || params.get("hideSidebar");
+      const academyExpParam = params.get("academy_experience") || params.get("academyExperience");
+
       const validTabs = [
         "dashboard", "intake", "patients", "diagnostics", "analyzer", 
         "diet-lifestyle", "treatment-planner", "nexus-atlas", "learning-hub", "communication", 
-        "ai-router", "health-intelligence", "cie"
+        "ai-router", "health-intelligence", "cie", "medical-academy"
       ];
-      if (tabParam && validTabs.includes(tabParam)) {
+      if (viewParam === "medical-academy" || tabParam === "medical-academy") {
+        setActiveTab("medical-academy");
+      } else if (tabParam && validTabs.includes(tabParam)) {
         setActiveTab(tabParam as any);
       }
+
+      if (academyModeParam) {
+        setAcademyMode(academyModeParam);
+      }
+      if (hideSidebarParam === "true" || hideSidebarParam === "1") {
+        setIsSidebarCollapsed(true);
+      }
+      if (academyExpParam === "study-workspace" || academyExpParam === "original-atlas") {
+        setAcademyExperience(academyExpParam);
+      }
     }
-  }, [patients]);
+  }, [patients, setIsSidebarCollapsed]);
 
   // Dynamically synchronize and prefill the Diet & Lifestyle Restrictions field when the selected patient changes
   const lastPrefilledDietPatientIdRef = useRef<string>("");
@@ -3577,11 +3595,12 @@ export default function AdminDashboard() {
       const { quote } = plannerSimulatorDecision;
       return {
         basePrice: quote.weeklyCareFee,
-        surcharge: 0,
-        adjustedBasePrice: quote.weeklyCareFee,
+        surcharge: quote.complexityAdjustmentTotal || 0,
+        adjustedBasePrice: quote.weeklyCareFee + (quote.complexityAdjustmentWeekly || 0),
+        listTotal: quote.listCareTotal,
         rawTotal: quote.baseCareTotal,
-        discountPercent: 0,
-        discountAmount: 0,
+        discountPercent: quote.continuityDiscountPercent,
+        discountAmount: quote.continuityDiscountTotal,
         finalPriceBeforeConcession: quote.subtotal,
         caseSpecificSupportTotal: quote.caseSpecificSupportTotal,
         concessionAmount: quote.concessionTotal,
@@ -3690,7 +3709,7 @@ export default function AdminDashboard() {
       return;
     }
 
-    const durationText = `${plannerSimulatorDecision.durationWeeks}-Week Care Plan`;
+    const durationText = `${plannerSimulatorDecision.durationValue}-${plannerSimulatorDecision.durationUnit === "day" ? "Day" : "Week"} Care Plan`;
     
     // Get dynamic recommendation details
     const recommendation = plannerSimulatorDecision.recommendation;
@@ -3699,9 +3718,12 @@ export default function AdminDashboard() {
       id: Math.random().toString(36).substring(2, 9),
       createdAt: new Date().toISOString(),
       careLevel: recommendation.title,
+      carePlanId: plannerSimulatorDecision.planId,
+      carePlanCatalogVersion: CARE_PLAN_CATALOG_VERSION,
       conditionsCount: plannerConditionsCount,
       careIntensity: recommendation.followUpLabel,
-      durationValue: plannerSimulatorDecision.durationWeeks,
+      durationValue: plannerSimulatorDecision.durationValue,
+      durationUnit: plannerSimulatorDecision.durationUnit,
       durationText: durationText,
       followUpFrequency: recommendation.followUpLabel,
       finalPrice: calculatedPrices.finalPrice,
@@ -3726,6 +3748,8 @@ export default function AdminDashboard() {
       approvalStatus: plannerSimulatorDecision.approvalStatus,
       recommendedPathway: plannerSimulatorDecision.recommendedPathway,
       selectedPathway: plannerSimulatorDecision.selectedPathway,
+      recommendedPlanId: plannerSimulatorDecision.recommendedPlanId,
+      selectedPlanId: plannerSimulatorDecision.selectedPlanId,
       selectionMode: plannerSimulatorDecision.selectionMode,
       manualSelectionReason: plannerSimulatorDecision.manualSelectionReason,
       pricingRuleVersion: plannerSimulatorDecision.pricingRuleVersion,
@@ -3737,6 +3761,8 @@ export default function AdminDashboard() {
           quotationId: plannerSimulatorDecision.quotationId,
           recommendedPathway: plannerSimulatorDecision.recommendedPathway,
           selectedPathway: plannerSimulatorDecision.selectedPathway,
+          recommendedPlanId: plannerSimulatorDecision.recommendedPlanId,
+          selectedPlanId: plannerSimulatorDecision.selectedPlanId,
           selectionMode: plannerSimulatorDecision.selectionMode,
           reason: plannerSimulatorDecision.manualSelectionReason || "Simulator recommendation accepted",
           actor: "physician",
@@ -3749,6 +3775,8 @@ export default function AdminDashboard() {
 
     const updatedFields = {
       careLevel: recommendation.title,
+      carePlanId: plannerSimulatorDecision.planId,
+      carePlanCatalogVersion: CARE_PLAN_CATALOG_VERSION,
       durationText: durationText,
       finalPrice: calculatedPrices.finalPrice,
       receivedAmount: plannerReceived,
@@ -3756,7 +3784,8 @@ export default function AdminDashboard() {
       billingCycle: "weekly" as const,
       concessionApplied: plannerSimulatorDecision.concessionAmount > 0 ? "Documented manual concession" : "None",
       conditionsCount: plannerConditionsCount,
-      durationValue: plannerSimulatorDecision.durationWeeks,
+      durationValue: plannerSimulatorDecision.durationValue,
+      durationUnit: plannerSimulatorDecision.durationUnit,
       medicineAddons: plannerMedicineAddons,
       treatmentPlans: updatedPlans
     };
@@ -3765,6 +3794,47 @@ export default function AdminDashboard() {
       if (!isMockProject) {
         const patientRef = doc(db, "patients", selectedPatientId);
         await updateDoc(patientRef, updatedFields);
+      }
+
+      let sheetSyncWarning = "";
+      if (!isMockProject && targetPatient.sheetUrl) {
+        try {
+          const sheetResponse = await fetch(
+            `/api/admin/patients/${encodeURIComponent(selectedPatientId)}/treatment-plan-sheet`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                careLevel: recommendation.title,
+                billingCycle: "weekly",
+                durationValue: plannerSimulatorDecision.durationValue,
+                conditionsCount: plannerConditionsCount,
+                concessionApplied: updatedFields.concessionApplied,
+                overridePrice: plannerOverridePrice,
+                medicineAddons: calculatedPrices.addonsSum,
+                receivedAmount: plannerReceived,
+                finalPrice: calculatedPrices.finalPrice,
+                confirmedDate: new Date(plannerSimulatorDecision.confirmedAt).toLocaleDateString("en-IN"),
+                breakdown: {
+                  weeklyCareFee: calculatedPrices.basePrice,
+                  listCareTotal: calculatedPrices.listTotal,
+                  continuityDiscountTotal: calculatedPrices.discountAmount,
+                  caseSpecificSupportTotal: calculatedPrices.caseSpecificSupportTotal,
+                  assessmentAddonsTotal: 0,
+                  concessionTotal: calculatedPrices.concessionAmount,
+                  pharmacyTotal: calculatedPrices.addonsSum,
+                },
+              }),
+            },
+          );
+          const sheetResult = await sheetResponse.json();
+          if (!sheetResponse.ok || !sheetResult.success) {
+            sheetSyncWarning = sheetResult.message || "Clinical sheet synchronization is pending.";
+          }
+        } catch (sheetError) {
+          console.warn("Treatment plan saved, but sheet sync failed:", sheetError);
+          sheetSyncWarning = "Clinical sheet synchronization is pending.";
+        }
       }
       
       setPatients(prev => prev.map(p => {
@@ -3776,7 +3846,9 @@ export default function AdminDashboard() {
         }
         return p;
       }));
-      alert("Plan saved successfully to patient file!");
+      alert(sheetSyncWarning
+        ? `Plan saved to the patient file. ${sheetSyncWarning}`
+        : "Plan saved and synchronized with the patient’s Treatment Planner and Finance sheet.");
     } catch (err) {
       console.error("Failed to update patient billing plan in Firestore:", err);
       // Fallback local update
@@ -5235,7 +5307,7 @@ export default function AdminDashboard() {
 
   // Sync scroll lock when fullscreen views or modals are open
   useEffect(() => {
-    const isAnyFullscreen = isReaderFullscreen || isLearningHubFullscreen || isDrugPictureFullscreen || graphViewMode === "fullscreen" || isNewCaseModalOpen || isImportModalOpen || selectedRemedyDetail !== null || mindMapDrugPictureId !== null || isResearchFullscreen || isSearchFullscreen || activeSymptomConfig !== null || activeMonographRemedy !== null;
+    const isAnyFullscreen = isReaderFullscreen || isLearningHubFullscreen || isDrugPictureFullscreen || graphViewMode === "fullscreen" || isNewCaseModalOpen || isAppointmentModalOpen || isImportModalOpen || selectedRemedyDetail !== null || mindMapDrugPictureId !== null || isResearchFullscreen || isSearchFullscreen || activeSymptomConfig !== null || activeMonographRemedy !== null;
     
     if (isAnyFullscreen) {
       document.body.style.overflow = "hidden";
@@ -5253,6 +5325,7 @@ export default function AdminDashboard() {
         if (isLearningHubFullscreen) setIsLearningHubFullscreen(false);
         if (isDrugPictureFullscreen) setIsDrugPictureFullscreen(false);
         if (isNewCaseModalOpen) setIsNewCaseModalOpen(false);
+        if (isAppointmentModalOpen) setIsAppointmentModalOpen(false);
         if (isImportModalOpen) setIsImportModalOpen(false);
         if (selectedRemedyDetail) setSelectedRemedyDetail(null);
         if (activeMonographRemedy) setActiveMonographRemedy(null);
@@ -5270,7 +5343,7 @@ export default function AdminDashboard() {
       document.body.style.overflowX = "";
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [isReaderFullscreen, isLearningHubFullscreen, isDrugPictureFullscreen, graphViewMode, isNewCaseModalOpen, isImportModalOpen, selectedRemedyDetail, activeMonographRemedy, mindMapDrugPictureId, isResearchFullscreen, isSearchFullscreen, activeSymptomConfig]);
+  }, [isReaderFullscreen, isLearningHubFullscreen, isDrugPictureFullscreen, graphViewMode, isNewCaseModalOpen, isAppointmentModalOpen, isImportModalOpen, selectedRemedyDetail, activeMonographRemedy, mindMapDrugPictureId, isResearchFullscreen, isSearchFullscreen, activeSymptomConfig]);
 
   useEffect(() => {
     if (!isNewCaseModalOpen) {
@@ -5345,15 +5418,16 @@ export default function AdminDashboard() {
     state: "",
     country: "India",
     complaint: "",
-    careLevel: "🌱 Acute & Wellness Care",
-    billingCycle: "Monthly",
+    carePlanId: DEFAULT_NEW_CASE_PLAN_ID,
+    careLevel: DEFAULT_NEW_CASE_CARE_LEVEL,
+    billingCycle: "Weekly",
     concessionType: "None",
-    durationText: "1-Month Consultation",
+    durationText: "3-Day Care Period",
     conditionsCount: 1,
-    basePrice: 6000,
+    basePrice: DEFAULT_NEW_CASE_PRICE,
     discountOverride: 0,
-    finalPrice: 5400,
-    receivedAmount: 5400,
+    finalPrice: DEFAULT_NEW_CASE_PRICE,
+    receivedAmount: DEFAULT_NEW_CASE_PRICE,
     remainingBalance: 0
   });
   const [isCreatingCase, setIsCreatingCase] = useState(false);
@@ -5363,6 +5437,38 @@ export default function AdminDashboard() {
   const [caseCreationSuccess, setCaseCreationSuccess] = useState(false);
   const [createdFolderUrl, setCreatedFolderUrl] = useState("");
   const [createdSheetUrl, setCreatedSheetUrl] = useState("");
+  const [newCaseReturnPath, setNewCaseReturnPath] = useState("");
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("newPatient") !== "1") return;
+
+    let draft: { name?: string; email?: string } = {};
+    try {
+      draft = JSON.parse(sessionStorage.getItem("patient_portal_new_case_draft") || "{}");
+    } catch {
+      draft = {};
+    }
+    sessionStorage.removeItem("patient_portal_new_case_draft");
+
+    setNewCaseForm((current) => ({
+      ...current,
+      name: typeof draft.name === "string" ? draft.name : "",
+      email: typeof draft.email === "string" ? draft.email : "",
+    }));
+    setCaseCreationSuccess(false);
+    setCaseCreationError("");
+    setIsPlanningRegisteredPatient(false);
+    setPlanningPatientId("");
+    setNewCaseReturnPath(params.get("returnTo") === "patient-links" ? "/admin/patient-links" : "");
+    setIsNewCaseModalOpen(true);
+
+    params.delete("newPatient");
+    params.delete("returnTo");
+    window.history.replaceState({}, "", `${window.location.pathname}?${params.toString()}`);
+  }, []);
 
   const [importError, setImportError] = useState("");
   const [importSuccess, setImportSuccess] = useState("");
@@ -5387,7 +5493,7 @@ export default function AdminDashboard() {
   const [invoiceItems, setInvoiceItems] = useState<Array<{ description: string; qty: number; unitPrice: number; amount: number }>>([]);
   const [invoiceDiscount, setInvoiceDiscount] = useState(0);
   const [invoicePaymentMode, setInvoicePaymentMode] = useState("UPI");
-  const [invoiceStatus, setInvoiceStatus] = useState("Paid");
+  const [invoiceStatus, setInvoiceStatus] = useState("Pending");
   const [generatedInvoiceUrl, setGeneratedInvoiceUrl] = useState("");
   const [manualWhatsAppPhone, setManualWhatsAppPhone] = useState("");
   const [caseSpecificSupportAmount, setCaseSpecificSupportAmount] = useState("");
@@ -5397,6 +5503,14 @@ export default function AdminDashboard() {
   const [caseSpecificSupportIncludesMedicines, setCaseSpecificSupportIncludesMedicines] = useState(false);
   const [invoiceManualReason, setInvoiceManualReason] = useState("");
   const [invoiceConcessionReason, setInvoiceConcessionReason] = useState("");
+  const [invoiceSource, setInvoiceSource] = useState<"confirmed-quotation" | "manual-administrative">("manual-administrative");
+  const [invoiceQuotationMetadata, setInvoiceQuotationMetadata] = useState<{
+    quotationId: string;
+    physicianConfirmed: true;
+    confirmedAt: string;
+    pricingRuleVersion: string;
+    approvalStatus: "approved";
+  } | null>(null);
 
   const invoiceSubtotal = invoiceItems.reduce((sum, item) => sum + item.amount, 0);
   const invoiceGrandTotal = Math.max(0, invoiceSubtotal - invoiceDiscount);
@@ -5438,42 +5552,80 @@ export default function AdminDashboard() {
       return;
     }
 
+    let disposed = false;
     setIsFetchingInvoices(true);
-    const q = query(
-      collection(db, "invoices"),
-      where("patientId", "==", selectedInvoicePatient.id),
-      orderBy("createdAt", "desc")
-    );
-
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const list: any[] = [];
-      snapshot.forEach((doc) => {
-        list.push(doc.data());
-      });
-      setInvoicesList(list);
-      setIsFetchingInvoices(false);
-    }, (error) => {
-      console.error("Error listening to invoices:", error);
-      setIsFetchingInvoices(false);
-    });
-
-    return () => unsubscribe();
+    fetch(`/api/invoice?patientId=${encodeURIComponent(selectedInvoicePatient.id)}`, { cache: "no-store" })
+      .then((response) => response.json().then((result) => ({ response, result })))
+      .then(({ response, result }) => {
+        if (disposed) return;
+        if (!response.ok || !result.success) throw new Error(result.message || "Unable to load invoices.");
+        setInvoicesList(result.invoices || []);
+      })
+      .catch((error) => {
+        if (!disposed) {
+          console.error("Error loading invoices:", error);
+          setInvoicesList([]);
+        }
+      })
+      .finally(() => { if (!disposed) setIsFetchingInvoices(false); });
+    return () => { disposed = true; };
   }, [selectedInvoicePatient]);
 
   const openInvoiceModal = (patient: Patient) => {
     setSelectedInvoicePatient(patient);
     setInvoiceNo(generateInvoiceNo());
-    
-    // Auto-populate item based on care level price
-    setInvoiceItems([
-      {
+
+    const approvedPlan = [...(((patient as any).treatmentPlans || []) as any[])]
+      .reverse()
+      .find((plan) => plan?.physicianConfirmed === true && plan?.approvalStatus === "approved" && plan?.quote && plan?.quotationId);
+
+    if (approvedPlan) {
+      const quote = approvedPlan.quote as ClinicalCareSimulatorDecision["quote"];
+      const continuityLabel = quote.continuityDiscountPercent > 0
+        ? ` after ${quote.continuityDiscountPercent}% continuity benefit (list fee ₹${quote.listCareTotal.toLocaleString("en-IN")})`
+        : "";
+      setInvoiceItems([
+        {
+          description: `${approvedPlan.careLevel || "Clinical Care"} — ${approvedPlan.durationValue || quote.durationValue || quote.durationWeeks} ${(approvedPlan.durationUnit || quote.durationUnit || "week")}${(approvedPlan.durationValue || quote.durationValue || quote.durationWeeks) === 1 ? "" : "s"} care period${continuityLabel}`,
+          qty: 1,
+          unitPrice: quote.baseCareTotal,
+          amount: quote.baseCareTotal,
+        },
+        ...(quote.caseSpecificSupportTotal > 0 ? [{
+          description: `Case-Specific Clinical Support — ${approvedPlan.caseSpecificSupport?.reason || "physician-confirmed additional scope"}`,
+          qty: 1,
+          unitPrice: quote.caseSpecificSupportTotal,
+          amount: quote.caseSpecificSupportTotal,
+        }] : []),
+        ...((approvedPlan.pharmacyItems || []) as Array<{ type: string; details: string; quantity: number; unitPrice: number; amount: number }>).map((item) => ({
+          description: `${item.type}: ${item.details}`,
+          qty: item.quantity,
+          unitPrice: item.unitPrice,
+          amount: item.amount,
+        })),
+      ]);
+      setInvoiceDiscount(quote.concessionTotal);
+      setInvoiceConcessionReason(quote.concessionTotal > 0 ? (approvedPlan.concessionReason || "Concession documented in approved quotation") : "");
+      setInvoiceSource("confirmed-quotation");
+      setInvoiceQuotationMetadata({
+        quotationId: approvedPlan.quotationId,
+        physicianConfirmed: true,
+        confirmedAt: approvedPlan.confirmedAt,
+        pricingRuleVersion: approvedPlan.pricingRuleVersion,
+        approvalStatus: "approved",
+      });
+    } else {
+      setInvoiceItems([{
         description: `General Consultation & Treatment Plan (${patient.durationText || "1-Month"})`,
         qty: 1,
         unitPrice: patient.finalPrice || 6000,
-        amount: patient.finalPrice || 6000
-      }
-    ]);
-    setInvoiceDiscount(0);
+        amount: patient.finalPrice || 6000,
+      }]);
+      setInvoiceDiscount(0);
+      setInvoiceConcessionReason("");
+      setInvoiceSource("manual-administrative");
+      setInvoiceQuotationMetadata(null);
+    }
     setInvoicePaymentMode("UPI");
     setInvoiceStatus("Pending");
     setGeneratedInvoiceUrl("");
@@ -5484,7 +5636,6 @@ export default function AdminDashboard() {
     setCaseSpecificSupportScope("");
     setCaseSpecificSupportIncludesMedicines(false);
     setInvoiceManualReason("");
-    setInvoiceConcessionReason("");
     setIsInvoiceModalOpen(true);
   };
 
@@ -5584,7 +5735,7 @@ export default function AdminDashboard() {
       alert("Please add at least one valid item with a description, quantity, and fee.");
       return;
     }
-    if (invoiceManualReason.trim().length < 8) {
+    if (invoiceSource === "manual-administrative" && invoiceManualReason.trim().length < 8) {
       alert("Document why this administrative invoice is being created.");
       return;
     }
@@ -5616,9 +5767,10 @@ export default function AdminDashboard() {
         grandTotal,
         paymentMode: invoicePaymentMode,
         status: invoiceStatus,
-        invoiceSource: "manual-administrative",
+        invoiceSource,
         manualOverrideReason: invoiceManualReason.trim(),
         concessionReason: invoiceConcessionReason.trim(),
+        ...(invoiceQuotationMetadata || {}),
         folderId: selectedInvoicePatient.folderUrl ? extractIdFromDriveUrl(selectedInvoicePatient.folderUrl) : "mock-folder-id",
         caseSheetId: selectedInvoicePatient.sheetUrl ? extractIdFromDriveUrl(selectedInvoicePatient.sheetUrl) : "mock-sheet-id"
       };
@@ -6048,12 +6200,6 @@ Homeo Healthcare`;
       const mode = modeMap[subSectionId];
       if (mode) {
         setAcademyMode(mode);
-        if (academyIframeRef.current?.contentWindow) {
-          academyIframeRef.current.contentWindow.postMessage({
-            type: "cios-academy-mode-switch",
-            mode: mode
-          }, "*");
-        }
       }
     }
     if (action) {
@@ -6070,18 +6216,14 @@ Homeo Healthcare`;
 
 
 
-  const getOptionLabel = (baseLabel: string, monthlyPrice: number) => {
-    const isWeekly = newCaseForm.billingCycle === "Weekly";
-    const basePrice = getCareLevelRate(baseLabel, newCaseForm.billingCycle, newCaseForm.conditionsCount);
-    
-    if (newCaseForm.durationText.includes("One-Time")) {
-      return `${baseLabel} (₹${basePrice.toLocaleString("en-IN")} One-time)`;
-    }
-    const val = getDurationValue(newCaseForm.durationText);
-    if (val === 1) {
-      return `${baseLabel} (₹${basePrice.toLocaleString("en-IN")}/${isWeekly ? "wk" : "mo"})`;
-    }
-    return `${baseLabel} (₹${(basePrice * val).toLocaleString("en-IN")} for ${val} ${isWeekly ? "weeks" : "months"})`;
+  const getNewCaseCareOptionLabel = (planId: CarePlanId) => {
+    const plan = CARE_PLAN_CATALOG[planId];
+    return `${plan.title} — ₹${plan.price.toLocaleString("en-IN")} / ${formatCarePlanDuration(plan)}`;
+  };
+
+  const getCarePlanIdFromSelection = (selection: string): CarePlanId => {
+    if (selection in CARE_PLAN_CATALOG) return selection as CarePlanId;
+    return CARE_PLAN_IDS.find(planId => CARE_PLAN_CATALOG[planId].title === selection) || DEFAULT_NEW_CASE_PLAN_ID;
   };
 
   const calculateCaseFormPricing = (
@@ -6094,9 +6236,10 @@ Homeo Healthcare`;
     conditionsCount: number = 1,
     manualFinalPrice?: number
   ) => {
-    const rate = getCareLevelRate(level, billingCycle, conditionsCount);
+    const planId = getCarePlanIdFromSelection(level);
+    const plan = CARE_PLAN_CATALOG[planId];
     const val = getDurationValue(durationText);
-    const base = rate * val;
+    const base = calculateCarePlanTotal(planId, plan.family === "chronic" ? val : 1).total;
     
     const discountPercent = 0;
     const durationDiscountAmount = 0;
@@ -6121,16 +6264,44 @@ Homeo Healthcare`;
     };
   };
 
-  const handleCareLevelChange = (level: string) => {
-    const pricing = calculateCaseFormPricing(level, newCaseForm.durationText, newCaseForm.age, newCaseForm.discountOverride, newCaseForm.billingCycle, newCaseForm.concessionType, newCaseForm.conditionsCount);
+  const handleCareLevelChange = (planId: CarePlanId) => {
+    const plan = CARE_PLAN_CATALOG[planId];
+    const durationText = plan.family === "acute"
+      ? `${plan.durationValue}-Day Care Period`
+      : "1-Week Care Period";
+    const pricing = calculateCaseFormPricing(planId, durationText, newCaseForm.age, newCaseForm.discountOverride, newCaseForm.billingCycle, newCaseForm.concessionType, newCaseForm.conditionsCount);
     setNewCaseForm(prev => ({
       ...prev,
-      careLevel: level,
+      carePlanId: planId,
+      careLevel: plan.title,
+      durationText,
       basePrice: pricing.basePrice,
       finalPrice: pricing.finalPrice,
       receivedAmount: pricing.finalPrice,
       remainingBalance: 0
     }));
+  };
+
+  const handleNewCaseCityChange = (locationKey: string) => {
+    const location = findIndiaCityByKey(locationKey);
+    setNewCaseForm((previous) => ({
+      ...previous,
+      city: location?.city ?? "",
+      state: location?.state ?? "",
+    }));
+  };
+
+  const handleNewCaseStateChange = (state: string) => {
+    setNewCaseForm((previous) => {
+      const currentLocation = findIndiaCity(previous.city, previous.state);
+      const cityBelongsToState = currentLocation?.state === state;
+
+      return {
+        ...previous,
+        state,
+        city: cityBelongsToState ? currentLocation.city : "",
+      };
+    });
   };
 
   const handleGenerateRecommendation = () => {
@@ -6161,20 +6332,6 @@ Homeo Healthcare`;
     setNewCaseForm(prev => ({
       ...prev,
       durationText: duration,
-      basePrice: pricing.basePrice,
-      finalPrice: pricing.finalPrice,
-      receivedAmount: pricing.finalPrice,
-      remainingBalance: 0
-    }));
-  };
-
-  const handleBillingCycleChange = (cycle: string) => {
-    const defaultDuration = cycle === "Weekly" ? "4-Week Consultation" : "1-Month Consultation";
-    const pricing = calculateCaseFormPricing(newCaseForm.careLevel, defaultDuration, newCaseForm.age, newCaseForm.discountOverride, cycle, newCaseForm.concessionType, newCaseForm.conditionsCount);
-    setNewCaseForm(prev => ({
-      ...prev,
-      billingCycle: cycle,
-      durationText: defaultDuration,
       basePrice: pricing.basePrice,
       finalPrice: pricing.finalPrice,
       receivedAmount: pricing.finalPrice,
@@ -6281,6 +6438,11 @@ Homeo Healthcare`;
 
   const handleCreateCase = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!newCaseForm.name.trim()) {
+      setCaseCreationError("Please enter the patient's name.");
+      return;
+    }
+
     setIsCreatingCase(true);
     setCaseCreationError("");
     setCaseCreationSuccess(false);
@@ -6326,34 +6488,48 @@ Homeo Healthcare`;
             ? "Override"
             : (parseInt(newCaseForm.age) >= 60 ? "Senior 15%" : "None");
 
+      const quickRegistration = !isPlanningRegisteredPatient;
       const response = await fetch("/api/intake", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          id: isPlanningRegisteredPatient ? planningPatientId : undefined,
-          name: newCaseForm.name,
-          age: newCaseForm.age,
-          gender: newCaseForm.gender,
-          phone: newCaseForm.phone,
-          email: newCaseForm.email,
-          city: newCaseForm.city,
-          state: newCaseForm.state,
-          country: newCaseForm.country,
-          complaint: newCaseForm.complaint,
-          careLevel: newCaseForm.careLevel,
-          conditionsCount: newCaseForm.conditionsCount,
-          durationText: newCaseForm.durationText,
-          finalPrice: newCaseForm.finalPrice,
-          receivedAmount: newCaseForm.receivedAmount,
-          remainingBalance: newCaseForm.remainingBalance,
-          assignedDoctor: session?.uid || "unassigned",
-          billingCycle: newCaseForm.billingCycle,
-          durationValue: getDurationValue(newCaseForm.durationText),
-          concessionApplied: concessionVal,
-          overridePrice: newCaseForm.finalPrice,
-          medicineAddons: 0,
-          status: "active"
-        }),
+        body: JSON.stringify(quickRegistration
+          ? {
+              name: newCaseForm.name.trim(),
+              phone: newCaseForm.phone.trim(),
+              assignedDoctor: session?.uid || "unassigned",
+              provisionWorkspace: true,
+              status: "pending_plan"
+            }
+          : {
+              id: planningPatientId,
+              name: newCaseForm.name.trim(),
+              age: newCaseForm.age,
+              gender: newCaseForm.gender,
+              phone: newCaseForm.phone.trim(),
+              email: newCaseForm.email,
+              city: newCaseForm.city,
+              state: newCaseForm.state,
+              country: newCaseForm.country,
+              complaint: newCaseForm.complaint,
+              carePlanId: newCaseForm.carePlanId,
+              carePlanCatalogVersion: CARE_PLAN_CATALOG_VERSION,
+              careLevel: newCaseForm.careLevel,
+              conditionsCount: newCaseForm.conditionsCount,
+              durationText: newCaseForm.durationText,
+              finalPrice: newCaseForm.finalPrice,
+              receivedAmount: newCaseForm.receivedAmount,
+              remainingBalance: newCaseForm.remainingBalance,
+              assignedDoctor: session?.uid || "unassigned",
+              billingCycle: newCaseForm.billingCycle,
+              durationValue: CARE_PLAN_CATALOG[newCaseForm.carePlanId].family === "acute"
+                ? CARE_PLAN_CATALOG[newCaseForm.carePlanId].durationValue
+                : getDurationValue(newCaseForm.durationText),
+              durationUnit: CARE_PLAN_CATALOG[newCaseForm.carePlanId].durationUnit,
+              concessionApplied: concessionVal,
+              overridePrice: newCaseForm.finalPrice,
+              medicineAddons: 0,
+              status: "active"
+            }),
         signal: controller.signal
       });
       clearTimeout(timeoutId);
@@ -6380,6 +6556,8 @@ Homeo Healthcare`;
             email: newCaseForm.email,
             location: `${newCaseForm.city || "N/A"}, ${newCaseForm.state || "N/A"}, ${newCaseForm.country}`,
             complaint: newCaseForm.complaint,
+            carePlanId: newCaseForm.carePlanId,
+            carePlanCatalogVersion: CARE_PLAN_CATALOG_VERSION,
             careLevel: newCaseForm.careLevel,
             durationText: newCaseForm.durationText,
             finalPrice: newCaseForm.finalPrice,
@@ -6388,12 +6566,13 @@ Homeo Healthcare`;
             folderUrl: data.folderUrl,
             sheetUrl: data.sheetUrl || mockSheetUrl,
             assignedDoctor: session?.uid || "unassigned",
-            status: "active",
+            status: quickRegistration ? "pending_plan" : "active",
             createdAt: new Date().toISOString(),
             billingCycle: newCaseForm.billingCycle,
             concessionApplied: concessionVal,
             conditionsCount: newCaseForm.conditionsCount,
-            durationValue: getDurationValue(newCaseForm.durationText)
+            durationValue: CARE_PLAN_CATALOG[newCaseForm.carePlanId].family === "acute" ? CARE_PLAN_CATALOG[newCaseForm.carePlanId].durationValue : getDurationValue(newCaseForm.durationText),
+            durationUnit: CARE_PLAN_CATALOG[newCaseForm.carePlanId].durationUnit,
           } as any;
           if (isPlanningRegisteredPatient) {
             setPatients(prev => prev.map(p => p.id === planningPatientId ? newPatient : p));
@@ -6413,15 +6592,16 @@ Homeo Healthcare`;
           state: "",
           country: "India",
           complaint: "",
-          careLevel: "🌱 Acute & Wellness Care",
-          billingCycle: "Monthly",
+          carePlanId: DEFAULT_NEW_CASE_PLAN_ID,
+          careLevel: DEFAULT_NEW_CASE_CARE_LEVEL,
+          billingCycle: "Weekly",
           concessionType: "None",
-          durationText: "1-Month Consultation",
+          durationText: "3-Day Care Period",
           conditionsCount: 1,
-          basePrice: 6000,
+          basePrice: DEFAULT_NEW_CASE_PRICE,
           discountOverride: 0,
-          finalPrice: 5400,
-          receivedAmount: 5400,
+          finalPrice: DEFAULT_NEW_CASE_PRICE,
+          receivedAmount: DEFAULT_NEW_CASE_PRICE,
           remainingBalance: 0
         });
       } else {
@@ -6457,6 +6637,8 @@ Homeo Healthcare`;
         email: newCaseForm.email,
         location: `${newCaseForm.city || "N/A"}, ${newCaseForm.state || "N/A"}, ${newCaseForm.country}`,
         complaint: newCaseForm.complaint,
+        carePlanId: newCaseForm.carePlanId,
+        carePlanCatalogVersion: CARE_PLAN_CATALOG_VERSION,
         careLevel: newCaseForm.careLevel,
         durationText: newCaseForm.durationText,
         finalPrice: newCaseForm.finalPrice,
@@ -6465,12 +6647,13 @@ Homeo Healthcare`;
         folderUrl,
         sheetUrl,
         assignedDoctor: session?.uid || "unassigned",
-        status: "active",
+        status: isPlanningRegisteredPatient ? "active" : "pending_plan",
         createdAt: new Date().toISOString(),
         billingCycle: newCaseForm.billingCycle,
         concessionApplied: concessionVal,
         conditionsCount: newCaseForm.conditionsCount,
-        durationValue: getDurationValue(newCaseForm.durationText)
+        durationValue: CARE_PLAN_CATALOG[newCaseForm.carePlanId].family === "acute" ? CARE_PLAN_CATALOG[newCaseForm.carePlanId].durationValue : getDurationValue(newCaseForm.durationText),
+        durationUnit: CARE_PLAN_CATALOG[newCaseForm.carePlanId].durationUnit,
       } as any;
       
       try {
@@ -6526,10 +6709,12 @@ Homeo Healthcare`;
     const ageVal = patient.age || "30";
     const ageNum = parseInt(ageVal) || 0;
     const concession = ageNum >= 60 ? "Senior" : "None";
-    const careLevel = "🌱 Acute & Wellness Care";
-    const duration = "1-Month Consultation";
-    const cycle = "Monthly";
-    const pricing = calculateCaseFormPricing(careLevel, duration, ageVal, 0, cycle, concession, 1);
+    const carePlanId: CarePlanId = patient.carePlanId || DEFAULT_NEW_CASE_PLAN_ID;
+    const selectedPlan = CARE_PLAN_CATALOG[carePlanId];
+    const careLevel = selectedPlan.title;
+    const duration = selectedPlan.family === "acute" ? `${selectedPlan.durationValue}-Day Care Period` : "1-Week Care Period";
+    const cycle = "Weekly";
+    const pricing = calculateCaseFormPricing(carePlanId, duration, ageVal, 0, cycle, concession, 1);
 
     setNewCaseForm({
       name: patient.name,
@@ -6541,6 +6726,7 @@ Homeo Healthcare`;
       state,
       country,
       complaint: patient.complaint || "",
+      carePlanId,
       careLevel: careLevel,
       billingCycle: cycle,
       concessionType: concession,
@@ -6554,6 +6740,57 @@ Homeo Healthcare`;
     });
     
     setIsNewCaseModalOpen(true);
+  };
+
+  const openDeletePatientModal = (patient: Patient) => {
+    setDeleteTargetPatient(patient);
+    setDeleteClinicalFilesOption(true);
+    setDeleteConfirmInput("");
+  };
+
+  const handleConfirmDeletePatient = async () => {
+    if (!deleteTargetPatient) return;
+    const patient = deleteTargetPatient;
+
+    if (deleteConfirmInput.trim().toLowerCase() !== patient.name.trim().toLowerCase()) {
+      alert(`Please type "${patient.name}" exactly to confirm deletion.`);
+      return;
+    }
+
+    setIsDeletingPatient(true);
+    setDeletingPatientId(patient.id);
+    try {
+      const queryParams = new URLSearchParams({
+        deleteSheet: deleteClinicalFilesOption ? "true" : "false",
+        deleteFiles: deleteClinicalFilesOption ? "true" : "false",
+      });
+      const response = await fetch(
+        `/api/admin/patients/${encodeURIComponent(patient.id)}?${queryParams.toString()}`,
+        {
+          method: "DELETE",
+        }
+      );
+      const data = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || data.error?.message || "Failed to delete patient record.");
+      }
+
+      setPatients((current) => current.filter((item) => item.id !== patient.id));
+      if (selectedPatientId === patient.id) setSelectedPatientId("");
+      if (timelinePatient?.id === patient.id) setTimelinePatient(null);
+      setDeleteTargetPatient(null);
+      alert(data.message || "Case successfully deleted.");
+    } catch (error: any) {
+      alert(error.message || "Failed to delete patient record.");
+    } finally {
+      setIsDeletingPatient(false);
+      setDeletingPatientId("");
+    }
+  };
+
+  const handleDeletePendingPatient = async (patient: Patient) => {
+    openDeletePatientModal(patient);
   };
 
   const handleCSVImport = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -6626,10 +6863,11 @@ Homeo Healthcare`;
         const ageVal = age || "30";
         const ageNum = parseInt(ageVal) || 0;
         const concession = ageNum >= 60 ? "Senior" : "None";
-        const careLevel = "⚡ Constitutional Care";
-        const duration = "1-Month Consultation";
-        const cycle = "Monthly";
-        const pricing = calculateCaseFormPricing(careLevel, duration, ageVal, 0, cycle, concession, 1);
+        const carePlanId: CarePlanId = "chronic_focused_1w";
+        const careLevel = CARE_PLAN_CATALOG[carePlanId].title;
+        const duration = "1-Week Care Period";
+        const cycle = "Weekly";
+        const pricing = calculateCaseFormPricing(carePlanId, duration, ageVal, 0, cycle, concession, 1);
 
         // Prefill New Case Form
         setNewCaseForm({
@@ -6642,6 +6880,7 @@ Homeo Healthcare`;
           state: state || "",
           country: "India",
           complaint,
+          carePlanId,
           careLevel: careLevel,
           billingCycle: cycle,
           concessionType: concession,
@@ -6761,37 +7000,6 @@ Homeo Healthcare`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-  };
-
-  const handleClearAllPatients = async () => {
-    if (!confirm("WARNING: Are you sure you want to permanently clear all patient records from Firestore to start fresh? This action cannot be undone!")) {
-      return;
-    }
-    try {
-      const q = query(collection(db, "patients"));
-      const querySnapshot = await getDocs(q);
-      const deletePromises: Promise<any>[] = [];
-      querySnapshot.forEach((docSnap) => {
-        deletePromises.push(deleteDoc(doc(db, "patients", docSnap.id)));
-      });
-      await Promise.all(deletePromises);
-      alert("All patient records successfully cleared from the database!");
-    } catch (err: any) {
-      console.error("Error clearing patient records:", err);
-      alert("Failed to clear patient records: " + (err.message || err));
-    }
-  };
-
-  const deletePatient = async (patientId: string) => {
-    if (!confirm("Are you sure you want to permanently delete this patient record from Firestore? This action will not delete Google Drive files.")) {
-      return;
-    }
-    try {
-      await deleteDoc(doc(db, "patients", patientId));
-    } catch (err: any) {
-      console.error("Error deleting patient record:", err);
-      alert("Failed to delete patient record: " + (err.message || err));
-    }
   };
 
   const handleGoogleSheetImport = async () => {
@@ -7027,10 +7235,11 @@ Homeo Healthcare`;
     const ageVal = patient.age || "30";
     const ageNum = parseInt(ageVal) || 0;
     const concession = ageNum >= 60 ? "Senior" : "None";
-    const careLevel = "⚡ Constitutional Care";
-    const duration = "1-Month Consultation";
-    const cycle = "Monthly";
-    const pricing = calculateCaseFormPricing(careLevel, duration, ageVal, 0, cycle, concession, 1);
+    const carePlanId: CarePlanId = "chronic_focused_1w";
+    const careLevel = CARE_PLAN_CATALOG[carePlanId].title;
+    const duration = "1-Week Care Period";
+    const cycle = "Weekly";
+    const pricing = calculateCaseFormPricing(carePlanId, duration, ageVal, 0, cycle, concession, 1);
     
     // Prefill new case taking form
     setNewCaseForm({
@@ -7043,6 +7252,7 @@ Homeo Healthcare`;
       state: patient.state || "",
       country: "India",
       complaint: patient.complaint,
+      carePlanId,
       careLevel: careLevel,
       billingCycle: cycle,
       concessionType: concession,
@@ -7178,6 +7388,9 @@ Homeo Healthcare`;
   })
     : [];
   const filteredRubrics = allFilteredRubrics.slice(0, 300);
+  const activeBookRubrics = selectedRepertory === "combined"
+    ? []
+    : getRepertoryData(selectedRepertory).filter((rubric) => rubric.chapter === selectedChapter);
 
   useEffect(() => {
     setExpandedRubricGroupKey(null);
@@ -7506,16 +7719,17 @@ ${err.message || err}`);
       return;
     }
     
-    const hasRealSheet = activePatient.sheetUrl && 
-                         activePatient.sheetUrl.startsWith("https://") && 
-                         activePatient.sheetUrl.includes("google.com/spreadsheets");
+    const hasRealSheet = Boolean(
+      (activePatient.sheetId && activePatient.sheetId !== "mock-sheet-id") ||
+      (activePatient.sheetUrl && (activePatient.sheetUrl.includes("google.com") || activePatient.sheetUrl.startsWith("https://")))
+    );
 
     if (hasRealSheet && sheetOpeningMode === "real") {
       setIsSyncingRepertory(true);
 
-      let sheetId = (activePatient as any).sheetId;
-      if (!sheetId && activePatient.sheetUrl) {
-        const match = activePatient.sheetUrl.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+      let sheetId = (activePatient as any).sheetId || "";
+      if (activePatient.sheetUrl) {
+        const match = activePatient.sheetUrl.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/) || activePatient.sheetUrl.match(/\/d\/([a-zA-Z0-9-_]+)/);
         if (match) {
           sheetId = match[1];
         }
@@ -7527,6 +7741,7 @@ ${err.message || err}`);
         body: JSON.stringify({
           patientId: activePatient.id,
           sheetId: sheetId || "",
+          sheetUrl: activePatient.sheetUrl || "",
           rubrics: rubricsPayload,
           remedies: remedies
         })
@@ -7535,7 +7750,9 @@ ${err.message || err}`);
       .then(data => {
         if (data.success) {
           alert("Selected rubrics synchronized directly to your actual Google Sheet Repertorization matrix!");
-          window.open(activePatient.sheetUrl, "_blank");
+          if (activePatient.sheetUrl && activePatient.sheetUrl.startsWith("http")) {
+            window.open(activePatient.sheetUrl, "_blank");
+          }
         } else {
           alert(`Sync failed: ${data.message || "Unknown error"}`);
         }
@@ -8855,13 +9072,30 @@ ${err.message || err}`);
 
   const computedCompleteness = Math.min(
     100,
-    (intakeComplaint ? 15 : 0) +
-    (intakeChatMessages.length > 1 ? 25 : 0) +
-    (constMentalState ? 15 : 0) +
-    (constFoodDesires ? 10 : 0) +
-    (diagDiagnosis ? 20 : 0) +
-    (diagLabs ? 15 : 0)
+    (intakeComplaint.trim().length >= 10 ? 20 : 0) +
+    (intakeChatMessages.filter(message => message.sender === "user").length >= 2 ? 20 : 0) +
+    (constMentalState ? 10 : 0) +
+    (constFoodDesires || constSleepPattern ? 10 : 0) +
+    (diagDiagnosis || diagLabs ? 10 : 0) +
+    (intakeMedicationReviewStatus !== "not-reviewed" ? 10 : 0) +
+    (intakeAllergyReviewStatus !== "not-reviewed" ? 10 : 0) +
+    (intakeRedFlagStatus !== "not-screened" ? 10 : 0)
   );
+
+  const intakeSafetyAssessment = evaluateIntakeClinicalSafety({
+    complaint: intakeComplaint,
+    hpiAnswerCount: intakeChatMessages.filter(message => message.sender === "user").length,
+    medicationsStatus: intakeMedicationReviewStatus,
+    medications: diagCurrentMeds,
+    allergiesStatus: intakeAllergyReviewStatus,
+    allergies: intakeAllergies,
+    redFlagStatus: intakeRedFlagStatus,
+    redFlagDetails: intakeRedFlagDetails,
+    pregnancyStatus: intakePregnancyStatus,
+  });
+  const synthesisRubrics: string[] = Array.isArray(synthesisOutput?.clinical_recommendations?.rubrics_to_consider)
+    ? synthesisOutput.clinical_recommendations.rubrics_to_consider.filter((rubric: unknown): rubric is string => typeof rubric === "string" && rubric.trim().length > 0)
+    : [];
 
   const computedQuality = 
     computedCompleteness < 30 ? "Poor" :
@@ -8913,17 +9147,14 @@ ${err.message || err}`);
           favorites={sidebarFavorites}
           setFavorites={setSidebarFavorites}
           handleSubTabClick={handleSubTabClick}
+          onOpenConsultation={() => router.push(consultationHref)}
           reduceMotion={reduceMotion}
           patients={patients}
         />
       )}
 
       {/* Main Content Area */}
-      <div 
-        className={`flex-grow flex flex-col min-h-screen overflow-x-hidden ${
-          activeTab === "medical-academy" ? "h-screen overflow-hidden" : ""
-        }`}
-      >
+      <div className="flex-grow flex flex-col min-h-screen overflow-x-hidden">
         {!immersiveMode && (
           <>
             <DashboardHeader
@@ -8932,6 +9163,7 @@ ${err.message || err}`);
               onTriggerQuickAction={handleTriggerQuickAction}
               onOpenSearch={() => setIsGlobalSearchOpen(true)}
               onOpenDisplayDrawer={() => setIsDisplayDrawerOpen(true)}
+              consultationHref={consultationHref}
               reduceMotion={reduceMotion}
               telemetryLogs={telemetryLogs}
               onOpenDiagnostics={() => setIsDiagnosticsDrawerOpen(true)}
@@ -9002,13 +9234,7 @@ ${err.message || err}`);
         <div 
           className={`flex-grow w-full mx-auto flex flex-col select-text transition-all duration-300 global-font-${globalFontSize} ${
             activeTab === "medical-academy"
-              ? `gap-0 min-h-0 ${
-                  globalReadingWidth === "standard" 
-                    ? "max-w-7xl px-6 pb-6" 
-                    : globalReadingWidth === "wide" 
-                    ? "max-w-[95%] px-6 pb-4" 
-                    : "max-w-none px-0 py-0"
-                }`
+              ? "gap-0 min-h-0 max-w-none px-0 py-0 w-full"
               : `gap-6 py-6 ${
                   globalReadingWidth === "standard" 
                     ? "max-w-7xl px-6" 
@@ -9034,13 +9260,15 @@ ${err.message || err}`);
                 className="w-full h-full"
               >
                 {activeTab === "dashboard" && (() => {
+              const dashboardDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+              const todaysAppointments = appointments.filter((appointment) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date(appointment.startsAt)) === dashboardDate && !["cancelled", "no-show"].includes(appointment.status));
               const overviewStats = {
-                appointmentsCount: patients.slice(0, 4).length || 4,
-                followUpsCount: patients.filter((p) => p.status === "inactive" || p.durationText?.includes("Follow-up")).length || 3,
-                abnormalReportsCount: patients.filter((p) => p.complaint.toLowerCase().includes("acid") || p.complaint.toLowerCase().includes("gerd")).length || 2,
-                emergencyCasesCount: patients.filter((p) => p.careLevel === "emergency" || p.careLevel === "high").length || 1,
-                revenueCollected: invoicesList.filter((inv) => inv.status === "Paid").slice(0, 3).reduce((sum, inv) => sum + (inv.amount || inv.grandTotal || 0), 0) || 18400,
-                recoveryIndex: patients.length > 0 ? (86.5 + (patients.filter((p) => p.status === "active").length / patients.length) * 8.5).toFixed(1) + "%" : "94.2%",
+                appointmentsCount: todaysAppointments.length,
+                followUpsCount: todaysAppointments.filter((appointment) => appointment.type === "follow-up" && appointment.status !== "completed").length,
+                abnormalReportsCount: 0,
+                emergencyCasesCount: todaysAppointments.filter((appointment) => appointment.type === "emergency" && !["completed", "cancelled"].includes(appointment.status)).length,
+                revenueCollected: confirmedPayments.reduce((sum, payment) => sum + Number(payment.amountPaise || 0), 0) / 100,
+                recoveryIndex: "—",
               };
 
               return (
@@ -9048,6 +9276,7 @@ ${err.message || err}`);
                   {/* Shortcuts & Quick Actions (positioned at the absolute top for faster access) */}
                   <QuickActionsGrid 
                     onTriggerQuickAction={handleTriggerQuickAction} 
+                    consultationHref={consultationHref}
                     reduceMotion={reduceMotion}
                   />
 
@@ -9057,13 +9286,29 @@ ${err.message || err}`);
                     reduceMotion={reduceMotion}
                   />
 
+                  <CollectionLedgerWidget patients={patients} payments={confirmedPayments} onRefresh={async () => { await refreshConfirmedPayments(); await refreshClinicalWork(); }} />
+
                   {/* Priority 1 & 2: Today's Schedule & Smart Alerts Panel */}
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
                     <DashboardErrorBoundary widgetName="Today's Schedule">
                       <TodaySchedule
-                        patients={patients}
+                        appointments={appointments}
                         onSelectPatient={setSelectedPatientId}
                         setActiveTab={setActiveTab}
+                        isLoading={appointmentsLoading}
+                        error={appointmentsError}
+                        onRetry={refreshAppointments}
+                        onUpdateStatus={async (appointment, status) => {
+                          const response = await fetch("/api/appointments", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: appointment.id, status }) });
+                          if (response.ok) { void refreshAppointments(); void refreshClinicalWork(); }
+                        }}
+                        onReschedule={(appointment) => { setEditingAppointment(appointment); setIsAppointmentModalOpen(true); }}
+                        onCancel={async (appointment) => {
+                          const cancellationReason = window.prompt("Reason for cancellation:");
+                          if (!cancellationReason) return;
+                          const response = await fetch("/api/appointments", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: appointment.id, status: "cancelled", cancellationReason }) });
+                          if (response.ok) { void refreshAppointments(); void refreshClinicalWork(); }
+                        }}
                         reduceMotion={reduceMotion}
                       />
                     </DashboardErrorBoundary>
@@ -9107,9 +9352,8 @@ ${err.message || err}`);
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-start">
                     <DashboardErrorBoundary widgetName="My Tasks">
                       <MyTasksWidget
-                        onSelectPatient={setSelectedPatientId}
-                        setActiveTab={setActiveTab}
-                        reduceMotion={reduceMotion}
+                        tasks={clinicalTasks}
+                        onRefresh={refreshClinicalWork}
                       />
                     </DashboardErrorBoundary>
                     
@@ -9155,10 +9399,7 @@ ${err.message || err}`);
 
                   {/* Lower Priority: Timeline Feed */}
                   <ActivityTimeline
-                    patients={patients}
-                    onSelectPatient={setSelectedPatientId}
-                    setActiveTab={setActiveTab}
-                    reduceMotion={reduceMotion}
+                    activities={clinicalActivities}
                   />
 
                   {/* Lower Priority: Engine Telemetry Status */}
@@ -9293,7 +9534,7 @@ ${err.message || err}`);
                                 Pending
                               </span>
                             </div>
-                            
+
                             <div className="flex gap-2">
                               <button
                                 onClick={() => {
@@ -9536,7 +9777,7 @@ ${err.message || err}`);
                           <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Common Case Anchors</span>
                           <div className="flex flex-wrap gap-1.5">
                             {[
-                              { label: "Stress & Anxiety (34yo)", value: "34-year-old patient presenting with intense chronic work stress, anticipatory health anxiety, sleep onset insomnia, and physical fatigue. Wants natural support to restore energy balance." },
+                              { label: "Stress & Anxiety", value: "Patient presenting with chronic work stress, anticipatory health anxiety, sleep onset insomnia, and physical fatigue." },
                               { label: "Chronic Migraine", value: "Severe migraine attacks triggered by stress, light, and sleep deprivation. Better from cool air." },
                               { label: "PCOS & Irregular Menses", value: "Polycystic Ovarian Syndrome (PCOS) presenting with highly irregular menses, acne, and sweet cravings." },
                               { label: "IBS & Distension", value: "Irritable Bowel Syndrome (IBS) with painful abdominal bloating and flatulence worse late afternoon." },
@@ -9654,6 +9895,7 @@ ${err.message || err}`);
                               onChange={(e) => setConstEmotionalPattern(e.target.value)}
                               className="p-2.5 border border-slate-200 rounded-xl bg-slate-50 text-xs font-semibold text-slate-700 outline-none focus:border-mint"
                             >
+                              <option value="">-- Not recorded --</option>
                               <option value="Anxious/Restless">Anxious / Restless Control</option>
                               <option value="Perfectionistic">Perfectionistic / Fastidious</option>
                               <option value="Suppressed Grief">Suppressed Grief / Silent</option>
@@ -9734,13 +9976,13 @@ ${err.message || err}`);
                         <div className="flex flex-col gap-1">
                           <div className="flex items-center justify-between">
                             <label className="text-[9px] uppercase font-bold text-slate-400">Vital Energy level (1-10)</label>
-                            <span className="text-xs font-bold text-mint font-mono">{constEnergyLevel}/10</span>
+                            <span className="text-xs font-bold text-mint font-mono">{constEnergyLevel === null ? "Not recorded" : `${constEnergyLevel}/10`}</span>
                           </div>
                           <input
                             type="range"
                             min="1"
                             max="10"
-                            value={constEnergyLevel}
+                            value={constEnergyLevel ?? 5}
                             onChange={(e) => setConstEnergyLevel(Number(e.target.value))}
                             className="w-full accent-mint h-1 bg-slate-200 rounded-lg appearance-none cursor-pointer"
                           />
@@ -9782,6 +10024,21 @@ ${err.message || err}`);
                     {/* STEP 4: Diagnostic Clues */}
                     {intakeStep === 4 && (
                       <div className="space-y-4">
+                        <div className={`rounded-2xl border p-3 ${intakeSafetyAssessment.emergencyReferralRequired ? "border-rose-300 bg-rose-50" : intakeSafetyAssessment.canSynthesize ? "border-emerald-200 bg-emerald-50" : "border-amber-200 bg-amber-50"}`}>
+                          <div className="flex items-start gap-2">
+                            <ShieldAlert className={`mt-0.5 h-4 w-4 shrink-0 ${intakeSafetyAssessment.emergencyReferralRequired ? "text-rose-600" : intakeSafetyAssessment.canSynthesize ? "text-emerald-600" : "text-amber-600"}`} />
+                            <div>
+                              <p className="text-[10px] font-black uppercase tracking-wider text-slate-800">Mandatory clinical safety gate</p>
+                              <p className="mt-1 text-[10px] leading-relaxed text-slate-600">
+                                {intakeSafetyAssessment.emergencyReferralRequired
+                                  ? "Urgent red flags are present. AI synthesis and repertory transfer are blocked until escalation is completed."
+                                  : intakeSafetyAssessment.canSynthesize
+                                    ? "Minimum complaint, HPI, medicines, allergy, and red-flag checks are complete."
+                                    : "Complete every safety review below before AI synthesis or repertory transfer."}
+                              </p>
+                            </div>
+                          </div>
+                        </div>
                         <div className="flex flex-col gap-1">
                           <label className="text-[9px] uppercase font-bold text-slate-400">Clinical Diagnosis (Allopathic)</label>
                           <input
@@ -9811,7 +10068,7 @@ ${err.message || err}`);
                           />
                         </div>
                         <div className="flex flex-col gap-1">
-                          <label className="text-[9px] uppercase font-bold text-slate-400">Past & Current Suppressions</label>
+                          <label className="text-[9px] uppercase font-bold text-slate-400">Past Treatments</label>
                           <input
                             type="text"
                             value={diagPastTreatments}
@@ -9820,6 +10077,74 @@ ${err.message || err}`);
                             className="p-2.5 border border-slate-200 rounded-xl bg-slate-50 text-xs font-semibold text-slate-700 outline-none focus:border-mint"
                           />
                         </div>
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                          <div className="flex flex-col gap-1">
+                            <label className="text-[9px] uppercase font-bold text-slate-400">Current Medicines Review *</label>
+                            <select
+                              value={intakeMedicationReviewStatus}
+                              onChange={(e) => setIntakeMedicationReviewStatus(e.target.value as IntakeReviewStatus)}
+                              className="p-2.5 border border-slate-200 rounded-xl bg-slate-50 text-xs font-semibold text-slate-700 outline-none focus:border-mint"
+                            >
+                              <option value="not-reviewed">Not reviewed</option>
+                              <option value="none-known">Reviewed — none reported</option>
+                              <option value="recorded">Reviewed — medicines recorded</option>
+                            </select>
+                          </div>
+                          <div className="flex flex-col gap-1">
+                            <label className="text-[9px] uppercase font-bold text-slate-400">Allergy Review *</label>
+                            <select
+                              value={intakeAllergyReviewStatus}
+                              onChange={(e) => setIntakeAllergyReviewStatus(e.target.value as IntakeReviewStatus)}
+                              className="p-2.5 border border-slate-200 rounded-xl bg-slate-50 text-xs font-semibold text-slate-700 outline-none focus:border-mint"
+                            >
+                              <option value="not-reviewed">Not reviewed</option>
+                              <option value="none-known">Reviewed — none reported</option>
+                              <option value="recorded">Reviewed — allergies recorded</option>
+                            </select>
+                          </div>
+                        </div>
+                        {intakeMedicationReviewStatus === "recorded" && (
+                          <div className="flex flex-col gap-1">
+                            <label className="text-[9px] uppercase font-bold text-slate-400">Current Medicines & Conventional Treatment</label>
+                            <textarea value={diagCurrentMeds} onChange={(e) => setDiagCurrentMeds(e.target.value)} placeholder="Medicine, strength, schedule, and indication" className="p-2.5 border border-slate-200 rounded-xl bg-slate-50 text-xs font-semibold text-slate-700 outline-none focus:border-mint min-h-[60px]" />
+                          </div>
+                        )}
+                        {intakeAllergyReviewStatus === "recorded" && (
+                          <div className="flex flex-col gap-1">
+                            <label className="text-[9px] uppercase font-bold text-slate-400">Allergies & Reactions</label>
+                            <textarea value={intakeAllergies} onChange={(e) => setIntakeAllergies(e.target.value)} placeholder="Substance, medicine, or treatment and observed reaction" className="p-2.5 border border-slate-200 rounded-xl bg-slate-50 text-xs font-semibold text-slate-700 outline-none focus:border-mint min-h-[60px]" />
+                          </div>
+                        )}
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                          <div className="flex flex-col gap-1">
+                            <label className="text-[9px] uppercase font-bold text-slate-400">Pregnancy / Lactation</label>
+                            <select value={intakePregnancyStatus} onChange={(e) => setIntakePregnancyStatus(e.target.value as IntakePregnancyStatus)} className="p-2.5 border border-slate-200 rounded-xl bg-slate-50 text-xs font-semibold text-slate-700 outline-none focus:border-mint">
+                              <option value="not-assessed">Not assessed</option>
+                              <option value="not-applicable">Not applicable</option>
+                              <option value="not-pregnant">Not pregnant / lactating</option>
+                              <option value="pregnant">Pregnant</option>
+                              <option value="lactating">Lactating</option>
+                            </select>
+                          </div>
+                          <div className="flex flex-col gap-1">
+                            <label className="text-[9px] uppercase font-bold text-slate-400">Urgent Red-Flag Screen *</label>
+                            <select value={intakeRedFlagStatus} onChange={(e) => setIntakeRedFlagStatus(e.target.value as IntakeRedFlagStatus)} className="p-2.5 border border-slate-200 rounded-xl bg-slate-50 text-xs font-semibold text-slate-700 outline-none focus:border-mint">
+                              <option value="not-screened">Not screened</option>
+                              <option value="none">Completed — no red flags found</option>
+                              <option value="present">Red flag present — escalate</option>
+                            </select>
+                          </div>
+                        </div>
+                        {intakeRedFlagStatus === "present" && (
+                          <div className="flex flex-col gap-1 rounded-2xl border border-rose-300 bg-rose-50 p-3">
+                            <label className="text-[9px] uppercase font-black text-rose-700">Red Flag & Escalation Action *</label>
+                            <textarea value={intakeRedFlagDetails} onChange={(e) => setIntakeRedFlagDetails(e.target.value)} placeholder="Document the finding, immediate assessment, referral, or emergency action" className="min-h-[70px] rounded-xl border border-rose-200 bg-white p-2.5 text-xs font-semibold text-slate-700 outline-none focus:border-rose-500" />
+                            <p className="text-[10px] font-bold leading-relaxed text-rose-700">This portal is not emergency medical care. Complete appropriate emergency assessment or referral before complementary-care planning.</p>
+                          </div>
+                        )}
+                        {intakeSafetyMessage && (
+                          <p role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-[10px] font-bold leading-relaxed text-amber-800">{intakeSafetyMessage}</p>
+                        )}
                       </div>
                     )}
                   </div>
@@ -9905,16 +10230,9 @@ ${err.message || err}`);
                         <span className="text-[10px] font-mono text-mint animate-pulse">Running Gemini AI Synthesizer...</span>
                       )}
                       <button
-                        onClick={() => {
-                          const rubrics = synthesisOutput?.clinical_recommendations?.rubrics_to_consider || [
-                            "MIND; Anxiety, failure, of",
-                            "GENERALITIES; Cold, aggravation",
-                            "STOMACH; Flatulence, distension",
-                            "SKIN; Itching, warmth of bed"
-                          ];
-                          transportCaseToRepertory(rubrics);
-                        }}
-                        className="px-2.5 py-1 bg-emerald-500/10 hover:bg-emerald-500 border border-emerald-500/30 hover:border-emerald-500 rounded-xl text-[9px] font-extrabold uppercase text-emerald-400 hover:text-white transition-all cursor-pointer flex items-center gap-1 shadow-sm"
+                        onClick={() => transportCaseToRepertory(synthesisRubrics)}
+                        disabled={synthesisRubrics.length === 0 || !intakeSafetyAssessment.canSynthesize}
+                        className="px-2.5 py-1 bg-emerald-500/10 hover:bg-emerald-500 border border-emerald-500/30 hover:border-emerald-500 rounded-xl text-[9px] font-extrabold uppercase text-emerald-400 hover:text-white transition-all cursor-pointer flex items-center gap-1 shadow-sm disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         <Zap className="w-3 h-3 text-emerald-450 animate-bounce" />
                         <span>⚡ Transport to Repertory™</span>
@@ -9956,180 +10274,65 @@ ${err.message || err}`);
                     className="flex-grow overflow-y-auto pr-1 space-y-4 min-h-0"
                     style={{ scrollBehavior: "smooth" }}
                   >
-                    {/* WIDGET 1: Case Summary */}
-                    <div className="bg-slate-900/40 border border-slate-800/80 rounded-2xl p-4 space-y-2">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 font-mono flex items-center gap-1.5">
-                        <Activity className="w-3.5 h-3.5 text-mint" />
-                        Case HPI Summary
-                      </span>
-                      <p className="text-xs text-slate-200 leading-relaxed font-sans">
-                        {synthesisOutput?.symptom_synthesis?.chief_complaint_analysis || 
-                          intakeComplaint || 
-                          "No complaint description logged. Go to Step 1 to enter coordinates."}
-                      </p>
-                      {(synthesisOutput?.symptom_synthesis?.hpi_timeline || (intakeChatMessages.length > 1)) && (
-                        <div className="border-t border-slate-800/50 pt-2 mt-2">
-                          <span className="text-[9px] text-slate-400 font-bold uppercase block">Timeline coordinates</span>
-                          <p className="text-[11px] text-slate-300 leading-relaxed mt-0.5">
-                            {synthesisOutput?.symptom_synthesis?.hpi_timeline || 
-                              `Case initiated. Responses recorded: ${intakeChatMessages.filter(m => m.sender === 'user').length} coordinates obtained via guided interview.`}
-                          </p>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* WIDGET 2: Constitutional Pattern */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                      <div className="bg-slate-900/40 border border-slate-800/80 rounded-2xl p-3.5 space-y-1.5">
-                        <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 font-mono block">Constitutional Archetype</span>
-                        <span className="text-xs font-bold text-mint font-sans block">
-                          {constEmotionalPattern === "Collapsed Exhaustion" ? "Phosphoric Acid / Kalium Carb Type" :
-                           constEmotionalPattern === "Perfectionistic" ? "Arsenicum Album / Nux Vomica Type" :
-                           constEmotionalPattern === "Suppressed Grief" ? "Ignatia / Natrum Mur Type" :
-                           "Arsenicum / Pulsatilla Axis"}
-                        </span>
-                        <span className="text-[10px] text-slate-300 block font-sans">
-                          {constEmotionalPattern === "Collapsed Exhaustion" ? "Marked by vital burnout, deep physical fatigue, and coldness." :
-                           constEmotionalPattern === "Perfectionistic" ? "Marked by high control, anxiety over order, and restlessness." :
-                           constEmotionalPattern === "Suppressed Grief" ? "Marked by silent processing, sighs, and emotional blockages." :
-                           "Marked by anticipatory anxiety, restlessness, and heat/cold sensitivity."}
-                        </span>
-                      </div>
-
-                      {/* Thermal axis */}
-                      <div className="bg-slate-900/40 border border-slate-800/80 rounded-2xl p-3.5 space-y-1.5">
-                        <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 font-mono block">Thermal Orientation</span>
-                        <div className="flex items-center space-x-2">
-                          <span className={`text-[10px] uppercase font-mono font-extrabold px-2.5 py-0.5 rounded-full ${
-                            constThermalState === "Chilly" ? "bg-blue-500/20 text-blue-300 border border-blue-500/30" :
-                            constThermalState === "Hot" ? "bg-red-500/20 text-red-300 border border-red-500/30" :
-                            "bg-purple-500/20 text-purple-300 border border-purple-500/30"
-                          }`}>
-                            {constThermalState}
-                          </span>
-                        </div>
-                        <span className="text-[10px] text-slate-400 block font-sans">
-                          {synthesisOutput?.symptom_synthesis?.thermal_axis || 
-                            `Thermals set to ${constThermalState}. Matches remedies responsive to environmental changes.`}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* WIDGET 3: Probable Miasm State */}
-                    <div className="bg-slate-900/40 border border-slate-800/80 rounded-2xl p-4 space-y-2.5">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 font-mono block">Miasmatic Breakdown</span>
-                      <div className="grid grid-cols-5 gap-2">
-                        {[
-                          { name: "Psora", val: constMiasmIndicators.includes("Psora") ? 75 : 40 },
-                          { name: "Sycosis", val: constMiasmIndicators.includes("Sycosis") ? 80 : 20 },
-                          { name: "Syphilis", val: constMiasmIndicators.includes("Syphilis") ? 70 : 10 },
-                          { name: "Tubercular", val: constMiasmIndicators.includes("Tubercular") ? 65 : 15 },
-                          { name: "Cancerinic", val: constMiasmIndicators.includes("Cancerinic") ? 60 : 15 }
-                        ].map((miasm) => (
-                          <div key={miasm.name} className="flex flex-col space-y-1">
-                            <span className="text-[9px] font-bold text-slate-400 font-mono text-center">{miasm.name}</span>
-                            <div className="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden">
-                              <div className="bg-mint h-1.5 rounded-full" style={{ width: `${miasm.val}%` }} />
-                            </div>
-                            <span className="text-[9px] font-bold text-slate-200 text-center font-mono">{miasm.val}%</span>
+                    {!synthesisOutput ? (
+                      <div className={`rounded-2xl border p-5 ${intakeSafetyAssessment.emergencyReferralRequired ? "border-rose-500/50 bg-rose-500/10" : "border-amber-500/30 bg-amber-500/10"}`}>
+                        <div className="flex items-start gap-3">
+                          <ShieldAlert className={`mt-0.5 h-5 w-5 shrink-0 ${intakeSafetyAssessment.emergencyReferralRequired ? "text-rose-300" : "text-amber-300"}`} />
+                          <div>
+                            <h4 className="text-sm font-black text-white">
+                              {intakeSafetyAssessment.emergencyReferralRequired ? "Urgent assessment or referral required" : "Insufficient verified information"}
+                            </h4>
+                            <p className="mt-1 text-xs leading-relaxed text-slate-300">No archetype, miasmatic percentage, rubric, remedy candidate, or confidence-style score will be shown until the mandatory safety gate is complete and a clinician requests synthesis.</p>
+                            {[...intakeSafetyAssessment.blockingReasons, ...intakeSafetyAssessment.missingRequirements].length > 0 && (
+                              <ul className="mt-3 list-disc space-y-1 pl-4 text-[11px] leading-relaxed text-slate-300">
+                                {[...intakeSafetyAssessment.blockingReasons, ...intakeSafetyAssessment.missingRequirements].map(requirement => <li key={requirement}>{requirement}</li>)}
+                              </ul>
+                            )}
                           </div>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* WIDGET 4: Key Kent Rubrics */}
-                    <div className="bg-slate-900/40 border border-slate-800/80 rounded-2xl p-4 space-y-3">
-                      <div className="flex items-center justify-between border-b border-slate-800 pb-1.5">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 font-mono flex items-center gap-1.5">
-                          <Layers className="w-3.5 h-3.5 text-mint" />
-                          Key Kent Rubrics
-                        </span>
-                        
-                        {/* Transport Button */}
-                        <button
-                          onClick={() => {
-                            const rubrics = synthesisOutput?.clinical_recommendations?.rubrics_to_consider || [
-                              "MIND; Anxiety, failure, of",
-                              "GENERALITIES; Cold, aggravation",
-                              "STOMACH; Flatulence, distension",
-                              "SKIN; Itching, warmth of bed"
-                            ];
-                            transportCaseToRepertory(rubrics);
-                          }}
-                          className="px-2.5 py-1 bg-mint hover:bg-mint-dark text-white rounded-lg text-[9px] font-extrabold uppercase transition-all flex items-center gap-1 shadow-sm cursor-pointer"
-                        >
-                          <Zap className="w-3 h-3 text-white" />
-                          <span>Transport Case</span>
-                        </button>
-                      </div>
-
-                      <div className="flex flex-wrap gap-1.5">
-                        {(synthesisOutput?.clinical_recommendations?.rubrics_to_consider || [
-                          "MIND; Anxiety, failure, of",
-                          "GENERALITIES; Cold, aggravation",
-                          "STOMACH; Flatulence, distension",
-                          "SKIN; Itching, warmth of bed",
-                          "MIND; Anticipatory stage anxiety",
-                          "SLEEP; Insomnia, from work exhaustion",
-                          "GENERALITIES; Vital energy collapsed"
-                        ]).map((rubric: string, i: number) => (
-                          <span
-                            key={i}
-                            className="bg-slate-900 border border-slate-800 px-2 py-1 rounded-xl text-[10px] font-semibold text-slate-300 font-mono"
-                          >
-                            {rubric}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* WIDGET 5: Leading Remedy Group */}
-                    <div className="bg-slate-900/40 border border-slate-800/80 rounded-2xl p-4 space-y-3">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 font-mono block">Leading Candidates</span>
-                      <div className="space-y-2">
-                        {[
-                          { name: "Arsenicum Album", score: constEmotionalPattern === "Perfectionistic" ? 92 : 75, details: "Anxiety, restlessness, fastidious. Chilly, better from heat." },
-                          { name: "Lycopodium Clavatum", score: intakeComplaint.toLowerCase().includes("ibs") ? 94 : 78, details: "IBS flatulence worse 4-8pm, warm drinks craving." },
-                          { name: "Nux Vomica", score: constEmotionalPattern === "Perfectionistic" || intakeComplaint.toLowerCase().includes("stress") ? 88 : 72, details: "Irritable, competitive, work stress. Highly chilly." },
-                          { name: "Sulphur", score: intakeComplaint.toLowerCase().includes("skin") || constThermalState === "Hot" ? 91 : 68, details: "Hot-blooded, skin itching worse bed warmth, sweets craving." }
-                        ].map((remedy) => (
-                          <div key={remedy.name} className="flex items-start justify-between border-b border-slate-800/30 pb-2 last:border-0 last:pb-0 gap-3">
-                            <div className="flex-grow">
-                              <div className="flex items-center justify-between mb-0.5">
-                                <span className="text-xs font-bold text-slate-200">{remedy.name}</span>
-                                <span className="text-[10px] font-bold text-mint font-mono">{remedy.score}%</span>
-                              </div>
-                              <div className="w-full bg-slate-800 h-1 rounded-full overflow-hidden">
-                                <div className="bg-mint h-1 rounded-full" style={{ width: `${remedy.score}%` }} />
-                              </div>
-                              <span className="text-[10px] text-slate-400 mt-1 block">{remedy.details}</span>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* WIDGET 6: Missing Info / Remaining Questions */}
-                    <div className="bg-slate-900/40 border border-slate-800/80 rounded-2xl p-4 space-y-2">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 font-mono block">Missing Information & Questions</span>
-                      <ul className="list-disc pl-4 text-xs text-slate-300 space-y-1 mt-1 font-sans">
-                        {(synthesisOutput?.clinical_recommendations?.suggested_questions || [
-                          "Has the patient noticed any specific time modalities (e.g. afternoon or morning aggregates)?",
-                          "Confirm desires or aversion to salt and sour foods.",
-                          "How does the patient feel in damp cold vs. dry cold?"
-                        ]).map((q: string, i: number) => (
-                          <li key={i} className="leading-relaxed">{q}</li>
-                        ))}
-                      </ul>
-                      {computedCompleteness < 85 && (
-                        <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-2.5 mt-2 flex items-start gap-2">
-                          <AlertTriangle className="w-3.5 h-3.5 text-amber-400 flex-shrink-0 mt-0.5" />
-                          <span className="text-[10px] text-amber-300 leading-relaxed font-sans">
-                            Case confidence limited due to missing parameters (completeness at {computedCompleteness}%). Complete more guided chat questions to increase diagnostic coverage.
-                          </span>
                         </div>
-                      )}
-                    </div>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="bg-slate-900/40 border border-slate-800/80 rounded-2xl p-4 space-y-2">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 font-mono flex items-center gap-1.5"><Activity className="w-3.5 h-3.5 text-mint" />Evidence-linked intake summary</span>
+                          <p className="text-xs text-slate-200 leading-relaxed font-sans">{synthesisOutput?.symptom_synthesis?.chief_complaint_analysis || "The AI response did not provide a complaint summary."}</p>
+                          {synthesisOutput?.symptom_synthesis?.hpi_timeline && <p className="border-t border-slate-800/50 pt-2 text-[11px] leading-relaxed text-slate-300"><strong className="text-slate-400">HPI timeline:</strong> {synthesisOutput.symptom_synthesis.hpi_timeline}</p>}
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                          <div className="bg-slate-900/40 border border-slate-800/80 rounded-2xl p-3.5 space-y-1.5">
+                            <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 font-mono block">Recorded constitutional observations</span>
+                            <span className="text-xs font-bold text-mint font-sans block">{constEmotionalPattern || "Not recorded"}</span>
+                            <span className="text-[10px] text-slate-300 block font-sans">{synthesisOutput?.symptom_synthesis?.constitutional_tendencies || "No additional constitutional observation was supplied."}</span>
+                          </div>
+                          <div className="bg-slate-900/40 border border-slate-800/80 rounded-2xl p-3.5 space-y-1.5">
+                            <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 font-mono block">Thermal orientation</span>
+                            <span className="text-xs font-bold text-mint font-sans block">{constThermalState}</span>
+                            <span className="text-[10px] text-slate-300 block font-sans">{synthesisOutput?.symptom_synthesis?.thermal_axis || "No AI thermal summary was supplied."}</span>
+                          </div>
+                        </div>
+
+                        <div className="bg-slate-900/40 border border-slate-800/80 rounded-2xl p-4 space-y-2">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 font-mono block">Miasmatic orientation — narrative advisory</span>
+                          <p className="text-xs leading-relaxed text-slate-300">{synthesisOutput?.clinical_recommendations?.miasmatic_orientation || "No miasmatic narrative was supplied."}</p>
+                          <p className="text-[10px] leading-relaxed text-amber-300">No percentage is displayed because these categories are not calibrated clinical probabilities.</p>
+                        </div>
+
+                        <div className="bg-slate-900/40 border border-slate-800/80 rounded-2xl p-4 space-y-3">
+                          <div className="flex items-center justify-between border-b border-slate-800 pb-1.5">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 font-mono flex items-center gap-1.5"><Layers className="w-3.5 h-3.5 text-mint" />AI-suggested rubrics for clinician review</span>
+                            <button onClick={() => transportCaseToRepertory(synthesisRubrics)} disabled={synthesisRubrics.length === 0 || !intakeSafetyAssessment.canSynthesize} className="px-2.5 py-1 bg-mint hover:bg-mint-dark text-white rounded-lg text-[9px] font-extrabold uppercase transition-all flex items-center gap-1 shadow-sm cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"><Zap className="w-3 h-3 text-white" /><span>Review in Repertory</span></button>
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">{synthesisRubrics.length > 0 ? synthesisRubrics.map((rubric, index) => <span key={`${rubric}-${index}`} className="bg-slate-900 border border-slate-800 px-2 py-1 rounded-xl text-[10px] font-semibold text-slate-300 font-mono">{rubric}</span>) : <span className="text-[10px] text-slate-400">No rubrics were supplied.</span>}</div>
+                        </div>
+
+                        <div className="bg-slate-900/40 border border-slate-800/80 rounded-2xl p-4 space-y-2">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 font-mono block">Clarifying questions</span>
+                          {Array.isArray(synthesisOutput?.clinical_recommendations?.suggested_questions) && synthesisOutput.clinical_recommendations.suggested_questions.length > 0 ? <ul className="list-disc pl-4 text-xs text-slate-300 space-y-1 mt-1 font-sans">{synthesisOutput.clinical_recommendations.suggested_questions.map((question: string, index: number) => <li key={`${question}-${index}`} className="leading-relaxed">{question}</li>)}</ul> : <p className="text-[10px] text-slate-400">No clarifying questions were supplied.</p>}
+                          <div className="bg-slate-800/60 border border-slate-700 rounded-xl p-2.5 mt-2 text-[10px] leading-relaxed text-slate-300">Intake synthesis does not generate a prescription or remedy probability. Any rubric must be independently reviewed by the clinician.</div>
+                        </div>
+                      </>
+                    )}
                   </div>
 
                   {/* Sticky Footer: Smart Actions (Generate Sub-reports) */}
@@ -10144,7 +10347,7 @@ ${err.message || err}`);
                       <button
                         key={btn.key}
                         onClick={() => handleSmartAction(btn.key)}
-                        disabled={isIntakeLoading}
+                        disabled={isIntakeLoading || !intakeSafetyAssessment.canSynthesize}
                         className="py-1.5 px-3 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-xl text-[10px] font-bold text-slate-300 hover:text-white transition-all cursor-pointer flex items-center gap-1 shadow-sm"
                       >
                         <Sparkles className="w-3 h-3 text-mint" />
@@ -11403,7 +11606,7 @@ ${err.message || err}`);
                             <option value="">-- Select Patient Profile --</option>
                             {patients.map((p) => (
                               <option key={p.id} value={p.id}>
-                                {p.name} ({p.phone || p.email || p.id})
+                                {p.name} (UHID: {p.id})
                               </option>
                             ))}
                           </select>
@@ -11759,7 +11962,7 @@ ${err.message || err}`);
                                     <option value="">-- Choose Patient --</option>
                                     {patients.map((p) => (
                                       <option key={p.id} value={p.id}>
-                                        {p.name} ({p.phone || p.email || p.id})
+                                        {p.name} (UHID: {p.id})
                                       </option>
                                     ))}
                                   </select>
@@ -12271,7 +12474,7 @@ ${err.message || err}`);
                         <option value="">-- [Custom / Self-Input] --</option>
                         {patients.map((pat) => (
                           <option key={pat.id} value={pat.id}>
-                            {pat.name} ({pat.age}y, {pat.gender}) {pat.phone ? `• ${pat.phone}` : ""}
+                            {pat.name} ({pat.age}y, {pat.gender}) · UHID {pat.id}
                           </option>
                         ))}
                       </select>
@@ -12545,13 +12748,19 @@ ${err.message || err}`);
 
             // Format dynamic WhatsApp message text
             const careText = CARE_LEVELS_DETAILS[plannerCareLevel as keyof typeof CARE_LEVELS_DETAILS]?.title || "Doctor-Led Custom Care";
+            const concernsDetail = plannerSimulatorDecision?.selectedConcerns && plannerSimulatorDecision.selectedConcerns.length > 0
+              ? ` (${plannerSimulatorDecision.conditionsCount || 1} active: ${plannerSimulatorDecision.selectedConcerns.join(", ")})`
+              : "";
             const breadthText = plannerSimulatorDecision
-              ? `Organ-system breadth recorded: ${plannerSimulatorDecision.assessment.breadth.replaceAll("-", "–")}`
+              ? `Organ-system breadth: ${plannerSimulatorDecision.assessment.breadth.replaceAll("-", "–")}${concernsDetail}`
               : "Clinical breadth pending assessment";
             const durText = `${plannerDurationValue} ${plannerDurationValue === 1 ? "Week" : "Weeks"}`;
             const concessionText = calculatedPrices.concessionAmount > 0 ? ", Documented concession applied" : "";
             
-            const whatsappInvoiceText = `Dear ${activePatient?.name || "Valued Patient"},\n\nThank you for consulting Homeo Healthcare.\n\nYour physician-reviewed care plan is ready as a pending quotation:\n*Quotation:* ${plannerSimulatorDecision?.quotationId || "Pending confirmation"}\n*Valid until:* ${plannerSimulatorDecision ? new Date(plannerSimulatorDecision.validUntil).toLocaleDateString("en-IN") : "—"}\n*Approval status:* ${(plannerSimulatorDecision?.approvalStatus || "pending-patient-approval").replaceAll("-", " ")}\n*Care Pathway:* ${careText}\n*Clinical Scope:* ${breadthText}\n*Care Period:* ${durText}${concessionText}\n${plannerDurationValue === 1 && plannerSimulatorDecision?.recommendation.pathway !== "mild" ? "*Reassessment:* Physician reassessment is required before continuation.\n" : ""}\n*Itemized Quotation:*\n- Care-period total: ₹${calculatedPrices.rawTotal.toLocaleString("en-IN")}\n` +
+            const whatsappInvoiceText = `Dear ${activePatient?.name || "Valued Patient"},\n\nThank you for consulting Homeo Healthcare.\n\nYour physician-reviewed care plan is ready as a pending quotation:\n*Quotation:* ${plannerSimulatorDecision?.quotationId || "Pending confirmation"}\n*Valid until:* ${plannerSimulatorDecision ? new Date(plannerSimulatorDecision.validUntil).toLocaleDateString("en-IN") : "—"}\n*Approval status:* ${(plannerSimulatorDecision?.approvalStatus || "pending-patient-approval").replaceAll("-", " ")}\n*Care Pathway:* ${careText}\n*Clinical Scope:* ${breadthText}\n*Care Period:* ${durText}${concessionText}\n${plannerDurationValue === 1 && plannerSimulatorDecision?.recommendation.pathway !== "mild" ? "*Reassessment:* Physician reassessment is required before continuation.\n" : ""}\n*Itemized Quotation:*\n- List care-period fee: ₹${calculatedPrices.listTotal.toLocaleString("en-IN")}\n` +
+              (calculatedPrices.discountAmount > 0 ? `- Continuity Care Benefit (${calculatedPrices.discountPercent}%): -₹${calculatedPrices.discountAmount.toLocaleString("en-IN")}\n` : "") +
+              `- Care fee after benefit: ₹${calculatedPrices.rawTotal.toLocaleString("en-IN")}\n` +
+              (calculatedPrices.surcharge > 0 ? `- Clinical Complexity Adjustment (${plannerSimulatorDecision?.conditionsCount || plannerConditionsCount} Concerns): +₹${calculatedPrices.surcharge.toLocaleString("en-IN")}\n` : "") +
               (calculatedPrices.caseSpecificSupportTotal > 0 ? `- Case-Specific Clinical Support: +₹${calculatedPrices.caseSpecificSupportTotal.toLocaleString("en-IN")}\n` : "") +
               (calculatedPrices.concessionAmount > 0 ? `- Concession Applied: -₹${calculatedPrices.concessionAmount.toLocaleString("en-IN")}\n` : "") +
               (calculatedPrices.addonsSum > 0 ? `- Itemized pharmacy medicines: +₹${calculatedPrices.addonsSum.toLocaleString("en-IN")}\n` : "") +
@@ -12606,7 +12815,7 @@ ${err.message || err}`);
                     setPlannerCareLevel(decision.recommendation.pathway);
                     setPlannerBillingCycle("weekly");
                     setPlannerDurationValue(decision.durationWeeks);
-                    setPlannerConditionsCount(breadthCount[decision.assessment.breadth] || 1);
+                    setPlannerConditionsCount(decision.conditionsCount || breadthCount[decision.assessment.breadth] || 1);
                     setPlannerConcessionType(decision.concessionAmount > 0 ? "Manual" : "None");
                     setPlannerMedicineAddons(decision.pharmacyItems.map(item => ({
                       id: item.id,
@@ -12646,15 +12855,16 @@ ${err.message || err}`);
                                 state: "",
                                 country: "India",
                                 complaint: "",
-                                careLevel: "🌱 Acute & Wellness Care",
-                                billingCycle: "Monthly",
+                                carePlanId: DEFAULT_NEW_CASE_PLAN_ID,
+                                careLevel: DEFAULT_NEW_CASE_CARE_LEVEL,
+                                billingCycle: "Weekly",
                                 concessionType: "None",
-                                durationText: "1-Month Consultation",
+                                durationText: "3-Day Care Period",
                                 conditionsCount: 1,
-                                basePrice: 6000,
+                                basePrice: DEFAULT_NEW_CASE_PRICE,
                                 discountOverride: 0,
-                                finalPrice: 5400,
-                                receivedAmount: 5400,
+                                finalPrice: DEFAULT_NEW_CASE_PRICE,
+                                receivedAmount: DEFAULT_NEW_CASE_PRICE,
                                 remainingBalance: 0
                               });
                               setIsNewCaseModalOpen(true);
@@ -12673,7 +12883,7 @@ ${err.message || err}`);
                           <option value="">-- Standalone Billing Calculator --</option>
                           {patients.map((pat) => (
                             <option key={pat.id} value={pat.id}>
-                              {pat.name} ({pat.age}y, {pat.gender}) {pat.phone ? `• ${pat.phone}` : ""}
+                              {pat.name} ({pat.age}y, {pat.gender}) · UHID {pat.id}
                             </option>
                           ))}
                         </select>
@@ -12711,8 +12921,20 @@ ${err.message || err}`);
                           <div className="space-y-1.5">
                             <div className="flex items-center gap-2 font-black text-teal-800 dark:text-teal-200"><CheckCircle className="h-4 w-4" /> Physician-confirmed pending plan</div>
                             <div className="font-bold text-slate-850 dark:text-white">{plannerSimulatorDecision.recommendation.title}</div>
-                            <div className="text-slate-600 dark:text-slate-300">{plannerSimulatorDecision.durationWeeks} weeks · ₹{plannerSimulatorDecision.quote.finalTotal.toLocaleString("en-IN")} pending quotation</div>
-                            <div className="text-[10px] leading-relaxed text-slate-500 dark:text-slate-400">Organ breadth is recorded as a complexity indicator; it did not automatically calculate the fee.</div>
+                            <div className="text-slate-600 dark:text-slate-300">{plannerSimulatorDecision.durationValue} {plannerSimulatorDecision.durationValue === 1 ? plannerSimulatorDecision.durationUnit : `${plannerSimulatorDecision.durationUnit}s`} · ₹{plannerSimulatorDecision.quote.finalTotal.toLocaleString("en-IN")} pending quotation</div>
+                            <div className="text-teal-800 dark:text-teal-300 font-bold">
+                              Scope: {plannerSimulatorDecision.conditionsCount || 1} Active {(plannerSimulatorDecision.conditionsCount || 1) === 1 ? "Concern" : "Concerns"}
+                            </div>
+                            {plannerSimulatorDecision.selectedConcerns && plannerSimulatorDecision.selectedConcerns.length > 0 && (
+                              <div className="flex flex-wrap gap-1 pt-1">
+                                {plannerSimulatorDecision.selectedConcerns.map((c) => (
+                                  <span key={c} className="rounded-md bg-teal-100 dark:bg-teal-900 border border-teal-300 dark:border-teal-700 px-2 py-0.5 text-[10px] font-bold text-teal-900 dark:text-teal-100">
+                                    {c}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                            <div className="text-[10px] leading-relaxed text-slate-500 dark:text-slate-400">Organ breadth & concerns are recorded as clinical scope indicators; they do not automatically increase the fee.</div>
                           </div>
                         ) : (
                           <div className="flex items-start gap-2 text-slate-600 dark:text-slate-300"><Info className="mt-0.5 h-4 w-4 shrink-0 text-teal-600" /><span>Complete the simulator above, confirm the clinical decision, then apply it here before saving.</span></div>
@@ -12781,7 +13003,7 @@ ${err.message || err}`);
                           {plannerBillingCycle === "weekly" ? (
                             <>
                               <option value={1}>1 Week</option>
-                              <option value={2}>2 Weeks (5% discount)</option>
+                              <option value={2}>2 Weeks</option>
                               <option value={4}>4 Weeks (10% discount)</option>
                               <option value={8}>8 Weeks (15% discount)</option>
                               <option value={12}>12 Weeks (20% discount)</option>
@@ -13184,27 +13406,27 @@ ${err.message || err}`);
                           </div>
                         )}
                         <div className="flex justify-between items-center border-t border-slate-100 dark:border-slate-800 pt-1.5">
-                          <span>Care-period total:</span>
-                          <span className="font-bold text-slate-800 dark:text-slate-200 font-mono">₹{calculatedPrices.rawTotal.toLocaleString("en-IN")}</span>
+                          <span>List care-period fee:</span>
+                          <span className="font-bold text-slate-800 dark:text-slate-200 font-mono">₹{calculatedPrices.listTotal.toLocaleString("en-IN")}</span>
                         </div>
                         <div className="flex justify-between items-center">
                           <span>Confirmed care period:</span>
                           <span className="font-bold text-slate-850 dark:text-slate-350">{plannerDurationValue} {plannerDurationValue === 1 ? "week" : "weeks"}</span>
                         </div>
+                        {calculatedPrices.discountPercent > 0 && (
+                          <div className="flex justify-between items-center text-emerald-700 dark:text-emerald-400 bg-emerald-500/5 px-2 py-1 rounded-lg">
+                            <span>Continuity Care Benefit ({calculatedPrices.discountPercent}%):</span>
+                            <span className="font-mono">-₹{calculatedPrices.discountAmount.toLocaleString("en-IN")}</span>
+                          </div>
+                        )}
                         <div className="flex justify-between items-center font-bold text-slate-800 dark:text-slate-200 bg-slate-50 dark:bg-slate-950 p-2.5 rounded-xl border border-slate-100 dark:border-slate-800">
-                          <span>Clinical care subtotal:</span>
+                          <span>Care fee after benefit:</span>
                           <span className="font-mono">₹{calculatedPrices.rawTotal.toLocaleString("en-IN")}</span>
                         </div>
                         {calculatedPrices.caseSpecificSupportTotal > 0 && (
                           <div className="flex justify-between items-center text-teal-700 dark:text-teal-300 bg-teal-500/5 px-2 py-1 rounded-lg">
                             <span>Case-Specific Clinical Support:</span>
                             <span className="font-mono">+₹{calculatedPrices.caseSpecificSupportTotal.toLocaleString("en-IN")}</span>
-                          </div>
-                        )}
-                        {calculatedPrices.discountPercent > 0 && (
-                          <div className="flex justify-between items-center text-emerald-700 dark:text-emerald-400 bg-emerald-500/5 px-2 py-1 rounded-lg">
-                            <span>Continuity of Care Benefit ({calculatedPrices.discountPercent}%):</span>
-                            <span className="font-mono">-₹{calculatedPrices.discountAmount.toLocaleString("en-IN")}</span>
                           </div>
                         )}
                         {calculatedPrices.concessionAmount > 0 && (
@@ -13297,11 +13519,11 @@ ${err.message || err}`);
                           if (!plannerSimulatorDecision) return;
                           const decision = plannerSimulatorDecision;
                           const items = [
-                            { label: `${decision.durationWeeks}-week care period`, amount: decision.quote.baseCareTotal },
+                            { label: `${decision.durationValue} ${decision.durationValue === 1 ? decision.durationUnit : `${decision.durationUnit}s`} care period${decision.quote.continuityDiscountPercent > 0 ? ` after ${decision.quote.continuityDiscountPercent}% continuity benefit (list fee ₹${decision.quote.listCareTotal.toLocaleString("en-IN")})` : ""}`, amount: decision.quote.baseCareTotal },
                             ...(decision.quote.caseSpecificSupportTotal > 0 ? [{ label: "Case-Specific Clinical Support", amount: decision.quote.caseSpecificSupportTotal }] : []),
                             ...decision.pharmacyItems.map(item => ({ label: `${item.type}: ${item.details}`, amount: item.amount })),
                           ];
-                          const response = await fetch("/api/clinical-quotation/pdf", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ quotationId: decision.quotationId, patientName: activePatient?.name || "Patient", issuedAt: decision.confirmedAt, validUntil: decision.validUntil, approvalStatus: decision.approvalStatus, recommendedPathway: CARE_LEVELS_DETAILS[decision.recommendedPathway].title, selectedPathway: decision.recommendation.title, selectionMode: decision.selectionMode, manualSelectionReason: decision.manualSelectionReason, carePeriodWeeks: decision.durationWeeks, weeklyFee: decision.quote.weeklyCareFee, rationale: decision.recommendation.reasons, items, concessionAmount: decision.quote.concessionTotal, finalTotal: decision.quote.finalTotal, pricingRuleVersion: decision.pricingRuleVersion }) });
+                          const response = await fetch("/api/clinical-quotation/pdf", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ quotationId: decision.quotationId, patientName: activePatient?.name || "Patient", issuedAt: decision.confirmedAt, validUntil: decision.validUntil, approvalStatus: decision.approvalStatus, recommendedPathway: CARE_PLAN_CATALOG[decision.recommendedPlanId].title, selectedPathway: decision.recommendation.title, selectionMode: decision.selectionMode, manualSelectionReason: decision.manualSelectionReason, carePlanId: decision.planId, carePlanCatalogVersion: CARE_PLAN_CATALOG_VERSION, carePeriodWeeks: decision.planFamily === "chronic" ? decision.durationWeeks : undefined, carePeriodValue: decision.durationValue, carePeriodUnit: decision.durationUnit, weeklyFee: decision.planFamily === "chronic" ? decision.quote.weeklyCareFee : undefined, carePeriodFee: decision.recommendation.carePeriodFee, rationale: decision.recommendation.reasons, items, concessionAmount: decision.quote.concessionTotal, finalTotal: decision.quote.finalTotal, pricingRuleVersion: decision.pricingRuleVersion }) });
                           if (!response.ok) { alert("Unable to generate the PDF quotation."); return; }
                           const blob = await response.blob();
                           const url = URL.createObjectURL(blob);
@@ -14379,25 +14601,12 @@ ${err.message || err}`);
 
           {/* TAB: Medical Academy (3D Anatomy & Clinical Twin Lab) */}
           {activeTab === "medical-academy" && (
-            <div className="w-full h-full relative overflow-hidden">
-              <iframe 
-                ref={academyIframeRef}
-                src={`https://clinical-intelligence-engine.vercel.app?view=medical-academy&hide_sidebar=true&theme=${theme}&font=${globalFontSize}&zoom=${globalLayoutZoom}&width=${globalReadingWidth}&academy_mode=${academyMode}`} 
-                className="w-full h-full border-none"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; microphone"
-                allowFullScreen
+            <div className="w-full min-h-full flex flex-col">
+              <MedicalAcademyWorkspace
+                initialSection={academyMode === "dashboard" ? "explore" : academyMode}
+                isImmersive={immersiveMode}
+                onImmersiveChange={setImmersiveMode}
               />
-              {/* Floating Exit Button for Immersive Mode */}
-              {immersiveMode && (
-                <button
-                  onClick={() => setImmersiveMode(false)}
-                  className="fixed top-4 right-4 z-[9999] px-4 py-2.5 bg-white/95 hover:bg-white text-slate-750 hover:text-rose-600 border border-slate-200/80 rounded-2xl text-[10.5px] font-bold uppercase tracking-wider shadow-[0_8px_30px_rgba(15,23,42,0.12)] hover:scale-105 active:scale-95 transition-all duration-200 flex items-center gap-1.5 cursor-pointer"
-                  title="Exit Full Screen"
-                >
-                  <Minimize2 className="w-3.5 h-3.5 text-rose-500 animate-pulse" />
-                  <span>Exit Immersive</span>
-                </button>
-              )}
             </div>
           )}
 
@@ -14448,10 +14657,21 @@ ${err.message || err}`);
                 </div>
 
                 <div className="flex items-center gap-3 w-full md:w-auto flex-wrap">
+                  <Link
+                    href="/admin/patient-links"
+                    className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-4.5 py-2.5 rounded-full border border-purple-200 hover:border-purple-600 text-purple-700 hover:bg-purple-50 text-xs font-bold uppercase tracking-wider transition-all bg-white shadow-sm cursor-pointer"
+                    title="Review newly registered patient portal accounts"
+                  >
+                    <Link2 className="w-4 h-4 text-purple-600" />
+                    <span>Portal Link Requests</span>
+                  </Link>
+
                   <button
                     onClick={() => {
                       setCaseCreationSuccess(false);
                       setCaseCreationError("");
+                      setIsPlanningRegisteredPatient(false);
+                      setPlanningPatientId("");
                       setNewCaseForm({
                         name: "",
                         age: "",
@@ -14462,15 +14682,16 @@ ${err.message || err}`);
                         state: "",
                         country: "India",
                         complaint: "",
-                        careLevel: "🌱 Acute & Wellness Care",
-                        billingCycle: "Monthly",
+                        carePlanId: DEFAULT_NEW_CASE_PLAN_ID,
+                        careLevel: DEFAULT_NEW_CASE_CARE_LEVEL,
+                        billingCycle: "Weekly",
                         concessionType: "None",
-                        durationText: "1-Month Consultation",
+                        durationText: "3-Day Care Period",
                         conditionsCount: 1,
-                        basePrice: 6000,
+                        basePrice: DEFAULT_NEW_CASE_PRICE,
                         discountOverride: 0,
-                        finalPrice: 5400,
-                        receivedAmount: 5400,
+                        finalPrice: DEFAULT_NEW_CASE_PRICE,
+                        receivedAmount: DEFAULT_NEW_CASE_PRICE,
                         remainingBalance: 0
                       });
                       setIsNewCaseModalOpen(true);
@@ -14501,18 +14722,8 @@ ${err.message || err}`);
                     <span>Download Patient List (Excel)</span>
                   </button>
 
-                  {isSuperAdmin && (
-                    <button
-                      onClick={handleClearAllPatients}
-                      className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-4.5 py-2.5 rounded-full border border-rose-200 hover:border-rose-600 hover:bg-rose-50 text-rose-600 text-xs font-bold uppercase tracking-wider transition-all bg-white shadow-sm cursor-pointer"
-                    >
-                      <Trash2 className="w-4 h-4 text-rose-500" />
-                      <span>Clear All Patient Data</span>
-                    </button>
-                  )}
-
                   {/* Sheet Opening Mode Toggle */}
-                  <div className="flex items-center gap-1 px-2 py-1 rounded-xl border border-slate-200 bg-white text-[10px] font-bold shadow-sm">
+                  {process.env.NODE_ENV !== "production" && <div className="flex items-center gap-1 px-2 py-1 rounded-xl border border-slate-200 bg-white text-[10px] font-bold shadow-sm">
                     <span className="text-slate-400 uppercase tracking-wider text-[8px] px-1 mr-0.5">Sheet Mode:</span>
                     <button
                       onClick={() => handleToggleSheetMode("real")}
@@ -14538,7 +14749,7 @@ ${err.message || err}`);
                     >
                       Mock
                     </button>
-                  </div>
+                  </div>}
 
                   <div className="text-[10px] text-slate-500 font-semibold bg-slate-900/5 px-4 py-2.5 rounded-xl border border-slate-900/5 whitespace-nowrap">
                     Showing <strong>{filteredPatients.length}</strong> cases
@@ -14582,13 +14793,21 @@ ${err.message || err}`);
                           )}
                         </div>
                         
-                        <p className="text-xs font-semibold text-slate-700">
-                          <strong>Profile:</strong> {patient.age} Y/O · {patient.gender} · {patient.location}
-                        </p>
-                        
-                        <p className="text-xs font-semibold text-slate-800 bg-[#FAF9F6] dark:bg-slate-800 p-3.5 rounded-2xl border border-slate-900/5 dark:border-slate-800/40 leading-relaxed">
-                          <strong>Chief Complaint:</strong> {patient.complaint}
-                        </p>
+                        {patient.status === "pending_plan" ? (
+                          <p className="text-xs font-semibold text-amber-800 bg-amber-50 p-3.5 rounded-2xl border border-amber-100 leading-relaxed">
+                            Patient added. Demographics, consultation notes, and care plan will be completed after the discussion.
+                          </p>
+                        ) : (
+                          <>
+                            <p className="text-xs font-semibold text-slate-700">
+                              <strong>Profile:</strong> {patient.age} Y/O · {patient.gender} · {patient.location}
+                            </p>
+
+                            <p className="text-xs font-semibold text-slate-800 bg-[#FAF9F6] dark:bg-slate-800 p-3.5 rounded-2xl border border-slate-900/5 dark:border-slate-800/40 leading-relaxed">
+                              <strong>Chief Complaint:</strong> {patient.complaint}
+                            </p>
+                          </>
+                        )}
                       </div>
 
                       {/* Staff & Assignment */}
@@ -14621,6 +14840,15 @@ ${err.message || err}`);
 
                       {/* Google Drive Services Actions */}
                       <div className="flex items-center gap-3 w-full lg:w-auto flex-wrap">
+                        {/* Native EHR Consultation Workspace Link */}
+                        <Link
+                          href={`/admin/clinical/consultation?patientId=${encodeURIComponent(patient.id)}`}
+                          className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-4.5 py-3 rounded-full bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 text-white text-xs font-bold uppercase tracking-wider transition-all shadow-md cursor-pointer"
+                        >
+                          <Stethoscope className="w-4 h-4 text-emerald-200" />
+                          <span>Start Consultation</span>
+                        </Link>
+
                         {/* Repertory Quick Action */}
                         <button
                           onClick={() => {
@@ -14643,7 +14871,7 @@ ${err.message || err}`);
                           <span>Timeline & Files</span>
                         </button>
 
-                        {patient.status === "pending_plan" ? (
+                        {patient.status === "pending_plan" && (
                           /* Plan Case Button for Registered Patients */
                           <button
                             onClick={() => handleStartPlanning(patient)}
@@ -14652,12 +14880,13 @@ ${err.message || err}`);
                             <Sparkles className="w-4 h-4" />
                             <span>Plan Case</span>
                           </button>
-                        ) : (
-                          <>
-                            {/* Google Folder Link */}
-                            <a
-                              href={patient.folderUrl}
-                              onClick={(e) => handleWorkspaceLinkClick(e, patient, "folder")}
+                        )}
+
+                        {/* Google Folder Link */}
+                        {(patient.status !== "pending_plan" || patient.folderUrl) && (
+                          <a
+                            href={patient.folderUrl}
+                            onClick={(e) => handleWorkspaceLinkClick(e, patient, "folder")}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-4 py-3 rounded-full border border-slate-200 hover:border-slate-800 text-slate-800 text-xs font-bold uppercase tracking-wider transition-all bg-white shadow-sm cursor-pointer"
@@ -14665,30 +14894,33 @@ ${err.message || err}`);
                           <Folder className="w-4 h-4 text-amber-500" />
                           <span>Patient Folder</span>
                           <ExternalLink className="w-3.5 h-3.5 opacity-60" />
-                        </a>
+                          </a>
+                        )}
 
                         {/* Google Clinical Sheet Link */}
-                        <a
-                          href={patient.sheetUrl}
-                          onClick={(e) => handleWorkspaceLinkClick(e, patient, "sheet")}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-4 py-3 rounded-full border border-slate-200 hover:border-slate-800 text-slate-800 text-xs font-bold uppercase tracking-wider transition-all bg-white shadow-sm cursor-pointer"
-                        >
-                          <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
-                          <span>Clinical Sheet</span>
-                          <ExternalLink className="w-3.5 h-3.5 opacity-60" />
-                        </a>
+                        {(patient.status !== "pending_plan" || patient.sheetUrl) && (
+                          <a
+                            href={patient.sheetUrl}
+                            onClick={(e) => handleWorkspaceLinkClick(e, patient, "sheet")}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-4 py-3 rounded-full border border-slate-200 hover:border-slate-800 text-slate-800 text-xs font-bold uppercase tracking-wider transition-all bg-white shadow-sm cursor-pointer"
+                          >
+                            <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+                            <span>Clinical Sheet</span>
+                            <ExternalLink className="w-3.5 h-3.5 opacity-60" />
+                          </a>
+                        )}
 
                         {/* Invoicing & Billing Action */}
-                        <button
-                          onClick={() => openInvoiceModal(patient)}
-                          className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-4 py-3 rounded-full border border-slate-200 hover:border-[#0f766e] text-[#0f766e] hover:bg-[#0f766e]/5 text-xs font-bold uppercase tracking-wider transition-all bg-white shadow-sm cursor-pointer"
-                        >
-                          <Receipt className="w-4 h-4" />
-                          <span>Billing</span>
-                        </button>
-                          </>
+                        {patient.status !== "pending_plan" && (
+                          <button
+                            onClick={() => openInvoiceModal(patient)}
+                            className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-4 py-3 rounded-full border border-slate-200 hover:border-[#0f766e] text-[#0f766e] hover:bg-[#0f766e]/5 text-xs font-bold uppercase tracking-wider transition-all bg-white shadow-sm cursor-pointer"
+                          >
+                            <Receipt className="w-4 h-4" />
+                            <span>Billing</span>
+                          </button>
                         )}
 
                         {/* Patient Portal Access Settings Button */}
@@ -14701,14 +14933,24 @@ ${err.message || err}`);
                           <span>Portal</span>
                         </button>
 
-                        {/* Delete Patient Action */}
-                        <button
-                          onClick={() => deletePatient(patient.id)}
-                          className="w-10 h-10 rounded-full border border-rose-200 hover:border-rose-650 hover:bg-rose-50/50 text-rose-600 flex items-center justify-center transition-all bg-white dark:bg-slate-950 shadow-sm cursor-pointer"
-                          title="Delete Patient Record from Database"
-                        >
-                          <Trash2 className="w-4 h-4 text-rose-500" />
-                        </button>
+                        {/* Delete Patient Case Action */}
+                        {(isSuperAdmin || patient.assignedDoctor === session?.uid) && (
+                          <button
+                            type="button"
+                            onClick={() => openDeletePatientModal(patient)}
+                            disabled={isDeletingPatient && deleteTargetPatient?.id === patient.id}
+                            className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-4 py-3 rounded-full border border-rose-200 text-rose-700 hover:border-rose-500 hover:bg-rose-50 text-xs font-bold uppercase tracking-wider transition-all bg-white shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                            title="Delete this case (with option to delete Google Clinical Sheet & Drive folder)"
+                          >
+                            {isDeletingPatient && deleteTargetPatient?.id === patient.id ? (
+                              <RefreshCw className="w-4 h-4 animate-spin" />
+                            ) : (
+                              <Trash2 className="w-4 h-4 text-rose-600" />
+                            )}
+                            <span>{isDeletingPatient && deleteTargetPatient?.id === patient.id ? "Deleting..." : "Delete"}</span>
+                          </button>
+                        )}
+
                       </div>
                     </motion.div>
                   ))
@@ -15015,9 +15257,21 @@ ${err.message || err}`);
 
                 {repertoryWorkbenchMode === "classical" ? (
                   <div
-                    className="classical-workbench-grid w-full items-stretch pb-12"
-                    style={{ "--repertory-browser-width": `${rubricPanelWidth}px` } as CSSProperties}
+                    ref={clinicalWorkspaceLayout.workspaceRef}
+                    className={`classical-workbench-grid ckw-shell is-canvas-${clinicalWorkspaceLayout.canvasMode} w-full items-stretch pb-12 ${clinicalWorkspaceLayout.leftCollapsed ? "is-left-collapsed" : ""} ${clinicalWorkspaceLayout.rightCollapsed ? "is-right-collapsed" : ""} ${focusedClassicalZone ? `is-zone-focused is-zone-${focusedClassicalZone}-focused` : ""}`}
+                    style={clinicalWorkspaceLayout.style}
                   >
+                    <ClinicalKnowledgeWorkspaceControls
+                      preset={clinicalWorkspaceLayout.preset}
+                      leftCollapsed={clinicalWorkspaceLayout.leftCollapsed}
+                      rightCollapsed={clinicalWorkspaceLayout.rightCollapsed}
+                      canvasMode={clinicalWorkspaceLayout.canvasMode}
+                      onPresetChange={clinicalWorkspaceLayout.applyPreset}
+                      onCanvasModeChange={clinicalWorkspaceLayout.setCanvasMode}
+                      onToggleLeft={clinicalWorkspaceLayout.toggleLeft}
+                      onToggleRight={clinicalWorkspaceLayout.toggleRight}
+                      onReset={clinicalWorkspaceLayout.resetLayout}
+                    />
                     <div className="repertory-context-bar rounded-3xl border border-white/70 bg-white/65 p-3 shadow-sm backdrop-blur-md">
                       <div className="mb-2 flex items-center justify-between gap-3 px-1">
                         <div>
@@ -15030,7 +15284,7 @@ ${err.message || err}`);
                           {selectedRepertory === "combined" ? "Multi-source scope" : "Single-source scope"}
                         </span>
                       </div>
-                      <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(280px,1.25fr)_minmax(250px,1fr)_minmax(280px,1.15fr)]">
+                      <div className="grid grid-cols-1 gap-3 2xl:grid-cols-[minmax(280px,1.25fr)_minmax(250px,1fr)_minmax(280px,1.15fr)]">
                         <div className="min-w-0">
                           <label className="mb-1 block px-1 font-mono text-[8px] font-black uppercase tracking-widest text-slate-400">
                             Repertory catalogue
@@ -15083,18 +15337,72 @@ ${err.message || err}`);
                         </div>
                       </div>
                     </div>
+
+                    <div className="ckw-book-panel">
+                      {selectedRepertory === "combined" ? (
+                        <div className="ckw-book-unavailable">
+                          <BookOpen aria-hidden="true" />
+                          <h3>Choose one repertory for Book view</h3>
+                          <p>The combined database is a governed search scope, not a printed edition. Select a source above to browse its rubrics, grades and citations as a book.</p>
+                        </div>
+                      ) : (
+                        <RepertoryBookView
+                          source={activeRepertoryCatalogItem}
+                          chapters={getActiveChapters()}
+                          chapter={selectedChapter}
+                          rubrics={activeBookRubrics}
+                          selectedRubricIds={new Set(selectedRubrics.map((item) => item.rubric.id))}
+                          onChapterChange={setSelectedChapter}
+                          onAddRubric={addRubric}
+                          onInspectRemedy={setWorkspaceRemedy}
+                        />
+                      )}
+                    </div>
+
+                    <div className="ckw-mm-panel">
+                      <IntegratedMateriaMedicaWorkspace
+                        activeRemedy={workspaceRemedy}
+                        scores={remedyScores}
+                        selectedRubrics={selectedRubrics}
+                        keynotes={COMMON_REMEDIES_KEYNOTES}
+                        onActiveRemedyChange={setWorkspaceRemedy}
+                      />
+                    </div>
+
+                    <div className="ckw-potency-panel">
+                      <PotencySelectionHelper
+                        remedy={workspaceRemedy}
+                        patientName={patients.find((patient) => patient.id === selectedPatientId)?.name || null}
+                        onStageDraft={({ remedy, potency }) => {
+                          setCaseEntryPrescription(remedy);
+                          setCaseEntryPotency(potency);
+                        }}
+                      />
+                    </div>
                 
                 {/* ZONE 1 (Top Left) - Column Span 5 */}
                 <div className="repertory-browser-panel flex min-w-0 flex-col gap-6">
                   
                   {/* ZONE 1: Rubrics & Case Intake */}
                   <div className="glass-panel rounded-3xl border-white/60 p-6 space-y-5 flex flex-col shadow-sm bg-white/60 backdrop-blur-md">
-                    <div className="flex items-center justify-between border-b border-slate-900/5 pb-3">
+                    <div className="flex items-center justify-between gap-3 border-b border-slate-900/5 pb-3">
                       <h3 className="text-xs font-bold text-[#1A2421] uppercase tracking-wider flex items-center gap-2">
                         <Sliders className="w-4 h-4 text-mint animate-pulse" />
                         Zone 1: Rubric Browser
                       </h3>
-                      <span className="text-[9px] font-bold text-mint bg-mint/5 px-2 py-0.5 rounded-full border border-mint/10 font-mono">Active Workbench</span>
+                      <div className="flex flex-none items-center gap-2">
+                        <span className="hidden text-[9px] font-bold text-mint bg-mint/5 px-2 py-0.5 rounded-full border border-mint/10 font-mono sm:inline">Active Workbench</span>
+                        <button
+                          type="button"
+                          onClick={() => setFocusedClassicalZone(focusedClassicalZone === "browser" ? null : "browser")}
+                          className="ckw-zone-focus-button"
+                          title={focusedClassicalZone === "browser" ? "Restore all workbench zones" : "Open rubric browser full screen"}
+                          aria-label={focusedClassicalZone === "browser" ? "Restore workbench" : "Maximize rubric browser"}
+                        >
+                          {focusedClassicalZone === "browser" ? <Minimize2 /> : <Maximize2 />}
+                          <span>{focusedClassicalZone === "browser" ? "Restore" : "Expand"}</span>
+                        </button>
+                      </div>
                     </div>
                     <div className="grid grid-cols-1 gap-4">
                       {/* Chapter Select */}
@@ -15222,7 +15530,7 @@ ${err.message || err}`);
 
                       <div 
                         data-lenis-prevent
-                        className={`grid gap-2.5 flex-grow overflow-y-auto pr-1 ${selectedRubrics.length > 0 ? 'grid-cols-1 md:grid-cols-2 max-h-[420px]' : 'grid-cols-1 h-full'}`}
+                        className={`selected-rubrics-grid grid gap-2.5 flex-grow overflow-y-auto pr-1 ${selectedRubrics.length > 0 ? 'grid-cols-1 max-h-[420px]' : 'grid-cols-1 h-full'}`}
                       >
                         {selectedRubrics.length === 0 ? (
                           <div className="col-span-full h-full py-16 flex flex-col items-center justify-center text-center border border-dashed border-slate-200 rounded-2xl bg-slate-50/20">
@@ -15238,9 +15546,9 @@ ${err.message || err}`);
                             return (
                               <div
                                 key={rubric.id}
-                                className="flex items-center justify-between p-3.5 rounded-2xl border border-slate-200/50 bg-white/80 backdrop-blur-md shadow-sm hover:shadow-md hover:border-slate-300/80 transition-all duration-300"
+                                className="flex flex-wrap items-center justify-between gap-2 p-3.5 rounded-2xl border border-slate-200/50 bg-white/80 backdrop-blur-md shadow-sm hover:shadow-md hover:border-slate-300/80 transition-all duration-300"
                               >
-                                <div className="max-w-[50%] flex flex-col gap-1">
+                                <div className="min-w-[150px] flex-1 flex flex-col gap-1">
                                   <div className="flex items-center gap-1.5">
                                     <span className={`text-[8px] font-black border rounded px-1.5 py-0.5 flex-shrink-0 font-mono ${
                                       rubric.source === "kent"
@@ -15274,7 +15582,7 @@ ${err.message || err}`);
                                   <span className="text-xs font-bold text-slate-800 leading-snug" title={rubric.name}>{rubric.name}</span>
                                 </div>
                                 
-                                <div className="flex items-center gap-2">
+                                <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
                                   {/* Grade selection */}
                                   {occurrenceOnly && scoringEnabled ? (
                                     <span className="rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-[8px] font-black uppercase tracking-wide text-amber-700">
@@ -15333,8 +15641,16 @@ ${err.message || err}`);
 
                 <button
                   type="button"
-                  onPointerDown={beginRubricPanelResize}
+                  onPointerDown={clinicalWorkspaceLayout.beginLeftResize}
+                  onKeyDown={clinicalWorkspaceLayout.resizeLeftWithKeyboard}
+                  onDoubleClick={clinicalWorkspaceLayout.resetLayout}
                   className="repertory-panel-resizer"
+                  role="separator"
+                  aria-orientation="vertical"
+                  aria-valuemin={280}
+                  aria-valuemax={760}
+                  aria-valuenow={clinicalWorkspaceLayout.leftWidth}
+                  tabIndex={0}
                   aria-label="Resize rubric browser and repertorization matrix"
                   title="Drag to resize the rubric browser"
                 >
@@ -15349,12 +15665,24 @@ ${err.message || err}`);
                   {/* ZONE 3: Repertorization Engine Matrix */}
                   <div className="repertory-zone-three-card glass-panel overflow-hidden rounded-3xl border-white/60 bg-white/60 p-4 shadow-sm backdrop-blur-md sm:p-5">
                     <div className="flex flex-col gap-3 border-b border-slate-900/5 pb-4">
-                      <div className="min-w-0">
-                        <h3 className="text-xs font-bold text-[#1A2421] uppercase tracking-wider flex items-center gap-2 font-mono">
-                          <Activity className="w-4 h-4 text-mint" />
-                          Zone 3: Constitutional Repertorization Matrix
-                        </h3>
-                        <p className="text-[9px] text-slate-400 font-semibold mt-0.5">High-density Bloomberg Terminal remedy comparison</p>
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <h3 className="text-xs font-bold text-[#1A2421] uppercase tracking-wider flex items-center gap-2 font-mono">
+                            <Activity className="w-4 h-4 text-mint" />
+                            Zone 3: Constitutional Repertorization Matrix
+                          </h3>
+                          <p className="text-[9px] text-slate-400 font-semibold mt-0.5">High-density Bloomberg Terminal remedy comparison</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setFocusedClassicalZone(focusedClassicalZone === "analysis" ? null : "analysis")}
+                          className="ckw-zone-focus-button"
+                          title={focusedClassicalZone === "analysis" ? "Restore all workbench zones" : "Open charts and score matrix full screen"}
+                          aria-label={focusedClassicalZone === "analysis" ? "Restore workbench" : "Maximize scoring analysis"}
+                        >
+                          {focusedClassicalZone === "analysis" ? <Minimize2 /> : <Maximize2 />}
+                          <span>{focusedClassicalZone === "analysis" ? "Restore" : "Expand"}</span>
+                        </button>
                       </div>
 
                       {selectedRubrics.length > 0 && (
@@ -15460,6 +15788,20 @@ ${err.message || err}`);
                       )}
                     </div>
 
+                    {selectedRubrics.length > 0 && (
+                      <>
+                        <RemedyScoreBarChart
+                          scores={remedyScores}
+                          onSelectRemedy={setWorkspaceRemedy}
+                        />
+                        <RemedyScoreTracePanel
+                          selectedRubrics={selectedRubrics}
+                          selectedRemedy={workspaceRemedy}
+                          onSelectRemedy={setWorkspaceRemedy}
+                        />
+                      </>
+                    )}
+
                     {selectedRubrics.length === 0 ? (
                       <div className="mt-4 rounded-2xl border border-dashed border-slate-200 bg-slate-50/20 p-12 text-center">
                         <p className="text-xs font-bold text-slate-500">Repertorization Grid Offline</p>
@@ -15475,7 +15817,7 @@ ${err.message || err}`);
                             Scroll horizontally to compare additional remedies
                           </span>
                         </div>
-                        <div className="repertory-matrix-scroll max-w-full overflow-x-auto overscroll-x-contain rounded-2xl border border-slate-200/60 bg-white shadow-md">
+                        <div data-lenis-prevent className="repertory-matrix-scroll max-w-full overflow-x-auto overscroll-x-contain rounded-2xl border border-slate-200/60 bg-white shadow-md">
                         <table className="w-max min-w-full border-collapse text-left text-xs">
                           <thead>
                             <tr className="bg-slate-50/80 border-b border-slate-200 text-[9px] font-black uppercase text-slate-500 tracking-wider">
@@ -15495,14 +15837,14 @@ ${err.message || err}`);
                                         e.stopPropagation();
                                         setRemedyColumns(remedyColumns.filter(c => c !== rem));
                                       }}
-                                      className="absolute top-1 right-1 w-4 h-4 rounded-full bg-slate-200 text-slate-500 hover:bg-rose-500 hover:text-white flex items-center justify-center text-[9px] font-bold cursor-pointer border-none shadow-2xs z-30 transition-all opacity-0 group-hover:opacity-100"
+                                      className="absolute top-1 right-1 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full border-none bg-white text-[11px] font-black text-slate-600 opacity-100 shadow-sm ring-1 ring-slate-200 transition-all hover:bg-rose-500 hover:text-white focus-visible:bg-rose-500 focus-visible:text-white"
                                       title={`Remove ${rem} from comparison`}
                                     >
                                       ×
                                     </button>
                                     {/* Remedy Card column header */}
                                     <div 
-                                      onClick={() => setSelectedRemedyDetail(rem)}
+                                      onClick={() => setWorkspaceRemedy(rem)}
                                       className="flex flex-col items-center space-y-1 p-2 bg-slate-50/80 border border-slate-200 rounded-2xl group-hover:border-mint group-hover:shadow-sm transition-all duration-300 relative cursor-pointer"
                                       title={`Inspect ${card.fullName}`}
                                     >
@@ -15551,7 +15893,7 @@ ${err.message || err}`);
                                   return (
                                     <td 
                                       key={rem} 
-                                      onClick={() => setSelectedRemedyDetail(rem)}
+                                      onClick={() => setWorkspaceRemedy(rem)}
                                       className={`p-4 text-center border-l border-slate-100 font-mono font-bold cursor-pointer transition-all duration-300 hover:bg-mint/5 ${
                                         remGrade === 3 ? "bg-rose-500/[0.03]" :
                                         remGrade === 2 ? "bg-amber-500/[0.02]" :
@@ -15611,8 +15953,39 @@ ${err.message || err}`);
                   </div>
                 </div>
 
+                <button
+                  type="button"
+                  onPointerDown={clinicalWorkspaceLayout.beginRightResize}
+                  onKeyDown={clinicalWorkspaceLayout.resizeRightWithKeyboard}
+                  onDoubleClick={clinicalWorkspaceLayout.resetLayout}
+                  className="ckw-right-resizer"
+                  role="separator"
+                  aria-orientation="vertical"
+                  aria-valuemin={260}
+                  aria-valuemax={620}
+                  aria-valuenow={clinicalWorkspaceLayout.rightWidth}
+                  tabIndex={0}
+                  aria-label="Resize repertorization canvas and clinical inspector"
+                  title="Drag to resize the clinical inspector; double click to reset"
+                >
+                  <span />
+                  <span />
+                  <span />
+                </button>
+
+                <ClinicalKnowledgeInspector
+                  source={activeRepertoryCatalogItem}
+                  selectedRubricCount={selectedRubrics.length}
+                  remedyCount={remedyScores.length}
+                  selectedRemedy={workspaceRemedy}
+                  onOpenMateriaMedica={(remedy) => {
+                    setWorkspaceRemedy(remedy);
+                    clinicalWorkspaceLayout.setCanvasMode("materia-medica");
+                  }}
+                />
+
                 {/* ZONE 2: Constitutional Vector Analytics - Column Span 12 */}
-                <div className="order-3 xl:order-3 xl:col-span-12">
+                <div className="ckw-full-span order-3 xl:order-3 xl:col-span-12">
                   <div className="rounded-3xl border border-slate-800 p-6 space-y-6 flex flex-col shadow-2xl bg-slate-950 text-white relative overflow-hidden">
                     {/* Glowing particle container */}
                     <div className="absolute inset-0 pointer-events-none overflow-hidden z-0">
@@ -15620,12 +15993,24 @@ ${err.message || err}`);
                       <div className="absolute w-36 h-36 rounded-full bg-purple-500/5 -bottom-16 -right-16 blur-3xl animate-pulse" />
                     </div>
 
-                    <div className="flex items-center justify-between border-b border-white/5 pb-3 z-10">
+                    <div className="flex items-center justify-between gap-3 border-b border-white/5 pb-3 z-10">
                       <h3 className="text-xs font-bold text-slate-200 uppercase tracking-wider flex items-center gap-2 font-mono">
                         <Activity className="w-4 h-4 text-mint animate-pulse" />
                         Zone 2: Constitutional Vector Analytics
                       </h3>
-                      <span className="text-[8px] font-bold text-[#14B8A6] bg-[#14B8A6]/10 px-2 py-0.5 rounded-full font-mono">Telemetry Real-Time</span>
+                      <div className="flex flex-none items-center gap-2">
+                        <span className="hidden text-[8px] font-bold text-[#14B8A6] bg-[#14B8A6]/10 px-2 py-0.5 rounded-full font-mono sm:inline">Telemetry Real-Time</span>
+                        <button
+                          type="button"
+                          onClick={() => setFocusedClassicalZone(focusedClassicalZone === "vectors" ? null : "vectors")}
+                          className="ckw-zone-focus-button is-dark"
+                          title={focusedClassicalZone === "vectors" ? "Restore all workbench zones" : "Open constitutional analytics full screen"}
+                          aria-label={focusedClassicalZone === "vectors" ? "Restore workbench" : "Maximize constitutional analytics"}
+                        >
+                          {focusedClassicalZone === "vectors" ? <Minimize2 /> : <Maximize2 />}
+                          <span>{focusedClassicalZone === "vectors" ? "Restore" : "Expand"}</span>
+                        </button>
+                      </div>
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6 z-10">
@@ -16372,7 +16757,7 @@ ${err.message || err}`);
                 </div>
 
                 {/* ZONE 4: AI Clinical Prescribing Intelligence - Column Span 12 */}
-                <div className="order-5 xl:order-5 xl:col-span-12">
+                <div className="ckw-full-span order-5 xl:order-5 xl:col-span-12">
                   <div className="glass-panel rounded-3xl border-white/60 p-6 space-y-4 flex-grow flex flex-col relative overflow-hidden shadow-sm bg-white/60 backdrop-blur-md min-h-[460px]">
                     <div className="flex items-center justify-between border-b border-slate-900/5 pb-3">
                       <h3 className="text-xs font-bold text-[#1A2421] uppercase tracking-wider flex items-center gap-2 font-mono">
@@ -16937,7 +17322,7 @@ ${err.message || err}`);
 
                 {/* ZONE 5: AI Materia Medica Intelligence Engine - Column Span 12 */}
                 {aiData && aiData.materia_medica_analysis && (
-                  <div className="order-6 xl:order-6 xl:col-span-12 mt-6">
+                  <div className="ckw-full-span order-6 xl:order-6 xl:col-span-12 mt-6">
                     <div className="rounded-3xl border border-slate-800 p-6 space-y-6 flex-grow flex flex-col relative overflow-hidden shadow-2xl bg-slate-950 text-white">
                       
                       {/* Floating background particles */}
@@ -22755,7 +23140,7 @@ ${err.message || err}`);
                           <option value="">-- Manual Sandbox Mode --</option>
                           {patients.map((p) => (
                             <option key={p.id} value={p.id}>
-                              {p.name} ({p.phone || p.id})
+                              {p.name} (UHID: {p.id})
                             </option>
                           ))}
                         </select>
@@ -28008,6 +28393,15 @@ Exported on: ${new Date().toLocaleDateString()}
             </div>
           )}
 
+          {isAppointmentModalOpen && (
+            <AppointmentSchedulerModal
+              patients={patients}
+              appointment={editingAppointment}
+              onClose={() => { setIsAppointmentModalOpen(false); setEditingAppointment(null); }}
+              onScheduled={async () => { await refreshAppointments(); await refreshClinicalWork(); }}
+            />
+          )}
+
           {isNewCaseModalOpen && (
             <div className="fixed inset-0 h-full w-full flex items-center justify-center z-50 pointer-events-none p-4 md:p-6">
               {/* Backdrop */}
@@ -28039,8 +28433,12 @@ Exported on: ${new Date().toLocaleDateString()}
                   <div className="flex items-center gap-2">
                     <Activity className="w-5 h-5 text-mint animate-pulse" />
                     <div>
-                      <h3 className="text-lg font-bold text-[#1A2421]">New Clinical Case Entry</h3>
-                      <span className="text-[9px] text-slate-400 font-semibold uppercase tracking-wider">Demographics & Consultation Details</span>
+                      <h3 className="text-lg font-bold text-[#1A2421]">
+                        {isPlanningRegisteredPatient ? "Complete Case Details" : "Add New Patient"}
+                      </h3>
+                      <span className="text-[9px] text-slate-400 font-semibold uppercase tracking-wider">
+                        {isPlanningRegisteredPatient ? "Demographics & Consultation Details" : "Name required · mobile optional"}
+                      </span>
                     </div>
                   </div>
                   <button
@@ -28064,13 +28462,18 @@ Exported on: ${new Date().toLocaleDateString()}
                     </div>
                     
                     <div className="space-y-2">
-                      <h4 className="font-serif text-2xl font-bold text-[#1A2421]">Case Sync Complete</h4>
+                      <h4 className="font-serif text-2xl font-bold text-[#1A2421]">
+                        {isPlanningRegisteredPatient ? "Case Sync Complete" : "Patient Added"}
+                      </h4>
                       <p className="text-xs text-slate-700 font-semibold max-w-md mx-auto leading-relaxed">
-                        Google Workspace automation completed successfully. Patient files are generated and linked.
+                        {isPlanningRegisteredPatient
+                          ? "Google Workspace automation completed successfully. Patient files are generated and linked."
+                          : "The patient record and clinical sheet are ready. You can write in the sheet now and complete the remaining details after the discussion."}
                       </p>
                     </div>
 
                     {/* Google Service Links */}
+                    {(createdFolderUrl || createdSheetUrl) && (
                     <div className="glass-panel border-white/50 p-6 rounded-2xl max-w-md w-full mx-auto text-left space-y-3 shadow-sm bg-white/40">
                       <div className="flex items-center gap-1.5 text-xs text-[#0F766E] font-extrabold uppercase tracking-wider">
                         <Sparkles className="w-3.5 h-3.5" />
@@ -28099,19 +28502,29 @@ Exported on: ${new Date().toLocaleDateString()}
                         </a>
                       </div>
                     </div>
+                    )}
 
                     <div className="pt-4 flex justify-center gap-3">
-                      <button
-                        onClick={() => {
-                          setIsNewCaseModalOpen(false);
-                          setCaseCreationSuccess(false);
-                          setIsPlanningRegisteredPatient(false);
-                          setPlanningPatientId("");
-                        }}
-                        className="px-6 py-2.5 rounded-full bg-mint text-white text-xs font-bold uppercase tracking-wider hover:bg-mint-dark cursor-pointer transition-colors shadow-sm"
-                      >
-                        Close & View Patient
-                      </button>
+                      {newCaseReturnPath ? (
+                        <Link
+                          href={newCaseReturnPath}
+                          className="px-6 py-2.5 rounded-full bg-purple-600 text-white text-xs font-bold uppercase tracking-wider hover:bg-purple-700 cursor-pointer transition-colors shadow-sm"
+                        >
+                          Return to Approval &amp; Map
+                        </Link>
+                      ) : (
+                        <button
+                          onClick={() => {
+                            setIsNewCaseModalOpen(false);
+                            setCaseCreationSuccess(false);
+                            setIsPlanningRegisteredPatient(false);
+                            setPlanningPatientId("");
+                          }}
+                          className="px-6 py-2.5 rounded-full bg-mint text-white text-xs font-bold uppercase tracking-wider hover:bg-mint-dark cursor-pointer transition-colors shadow-sm"
+                        >
+                          {isPlanningRegisteredPatient ? "Close & View Patient" : "Close"}
+                        </button>
+                      )}
                     </div>
                   </div>
                 ) : (
@@ -28160,7 +28573,40 @@ Exported on: ${new Date().toLocaleDateString()}
 
                     {/* Scrollable Form Body */}
                     <div className="space-y-5 overflow-y-auto flex-grow min-h-0 pr-1 pb-2" data-lenis-prevent="true">
-
+                    {!isPlanningRegisteredPatient ? (
+                      <div className="space-y-5">
+                        <p className="text-xs text-slate-600 font-medium leading-relaxed">
+                          Start the case with the patient&apos;s name. You can add the mobile number now or leave it blank and complete all other details after the consultation.
+                        </p>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                          <div>
+                            <label className="block text-[10px] font-bold text-slate-700 uppercase tracking-wider mb-2">Patient Full Name</label>
+                            <input
+                              type="text"
+                              value={newCaseForm.name}
+                              onChange={(e) => setNewCaseForm({ ...newCaseForm, name: e.target.value })}
+                              placeholder="Patient's Full Name"
+                              autoComplete="name"
+                              className="w-full p-3 border border-slate-200 focus:border-mint outline-none rounded-xl bg-white text-xs font-medium text-[#1A2421]"
+                              required
+                              autoFocus
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-bold text-slate-700 uppercase tracking-wider mb-2">Mobile Number (Optional)</label>
+                            <input
+                              type="tel"
+                              value={newCaseForm.phone}
+                              onChange={(e) => setNewCaseForm({ ...newCaseForm, phone: e.target.value })}
+                              placeholder="Mobile number"
+                              autoComplete="tel"
+                              className="w-full p-3 border border-slate-200 focus:border-mint outline-none rounded-xl bg-white text-xs font-medium text-[#1A2421]"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                    <>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       {/* Name */}
                       <div>
@@ -28232,25 +28678,42 @@ Exported on: ${new Date().toLocaleDateString()}
                       <div className="grid grid-cols-2 gap-3">
                         <div>
                           <label className="block text-[10px] font-bold text-slate-700 uppercase tracking-wider mb-2">City</label>
-                          <input
-                            type="text"
-                            value={newCaseForm.city}
-                            onChange={(e) => setNewCaseForm({ ...newCaseForm, city: e.target.value })}
-                            placeholder="City"
-                            className="w-full p-3 border border-slate-200 focus:border-mint outline-none rounded-xl bg-white text-xs font-medium text-[#1A2421]"
+                          <select
+                            value={findIndiaCity(newCaseForm.city, newCaseForm.state)?.key ?? (newCaseForm.city ? makeIndiaLocationKey(newCaseForm.state, newCaseForm.city) : "")}
+                            onChange={(e) => handleNewCaseCityChange(e.target.value)}
+                            className="w-full p-3 border border-slate-200 focus:border-mint outline-none rounded-xl bg-white text-xs font-semibold text-[#1A2421]"
                             required
-                          />
+                          >
+                            <option value="">Select city</option>
+                            {newCaseForm.city && !findIndiaCity(newCaseForm.city, newCaseForm.state) && (
+                              <option value={makeIndiaLocationKey(newCaseForm.state, newCaseForm.city)}>
+                                {newCaseForm.city}{newCaseForm.state ? ` — ${newCaseForm.state}` : ""}
+                              </option>
+                            )}
+                            {getIndiaCityOptions(newCaseForm.state).map((option) => (
+                              <option key={option.key} value={option.key}>
+                                {option.city}{newCaseForm.state ? "" : ` — ${option.state}`}
+                              </option>
+                            ))}
+                          </select>
+                          <p className="mt-1.5 text-[10px] text-slate-500">Selecting a city fills its state automatically.</p>
                         </div>
                         <div>
                           <label className="block text-[10px] font-bold text-slate-700 uppercase tracking-wider mb-2">State</label>
-                          <input
-                            type="text"
+                          <select
                             value={newCaseForm.state}
-                            onChange={(e) => setNewCaseForm({ ...newCaseForm, state: e.target.value })}
-                            placeholder="State"
-                            className="w-full p-3 border border-slate-200 focus:border-mint outline-none rounded-xl bg-white text-xs font-medium text-[#1A2421]"
+                            onChange={(e) => handleNewCaseStateChange(e.target.value)}
+                            className="w-full p-3 border border-slate-200 focus:border-mint outline-none rounded-xl bg-white text-xs font-semibold text-[#1A2421]"
                             required
-                          />
+                          >
+                            <option value="">Select state</option>
+                            {newCaseForm.state && !INDIA_STATES.includes(newCaseForm.state as (typeof INDIA_STATES)[number]) && (
+                              <option value={newCaseForm.state}>{newCaseForm.state}</option>
+                            )}
+                            {INDIA_STATES.map((state) => (
+                              <option key={state} value={state}>{state}</option>
+                            ))}
+                          </select>
                         </div>
                       </div>
 
@@ -28258,56 +28721,47 @@ Exported on: ${new Date().toLocaleDateString()}
                       <div>
                         <label className="block text-[10px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-2">Recommended Care Intensity</label>
                         <select
-                          value={newCaseForm.careLevel}
-                          onChange={(e) => handleCareLevelChange(e.target.value)}
+                          value={newCaseForm.carePlanId}
+                          onChange={(e) => handleCareLevelChange(e.target.value as CarePlanId)}
                           className="w-full p-3 border border-slate-200 focus:border-mint outline-none rounded-xl bg-white text-xs font-semibold text-[#1A2421]"
                         >
-                          <option value="🌱 Acute & Wellness Care">{getOptionLabel("🌱 Acute & Wellness Care — 4 weeks", 8000)}</option>
-                          <option value="⚡ Constitutional Care">{getOptionLabel("⚡ Constitutional Care — 4 weeks", 12000)}</option>
-                          <option value="🎯 Advanced Constitutional Care">{getOptionLabel("🎯 Advanced Constitutional Care — 4 weeks", 20000)}</option>
-                          <option value="🔮 Complete Health Transformation Program">{getOptionLabel("🔮 Complete Health Transformation Program — clinician-assigned, indicative weekly fee", 10000)}</option>
-                          <option value="🚨 Priority Acute Support">{getOptionLabel("🚨 Priority Acute Support add-on — 1 week", 2000)}</option>
+                          {NEW_CASE_CARE_PLAN_IDS.map((planId) => {
+                            return (
+                              <option key={planId} value={planId}>
+                                {getNewCaseCareOptionLabel(planId)}
+                              </option>
+                            );
+                          })}
                         </select>
                       </div>
 
-                      {/* Billing Frequency Selector */}
+                      {/* Pricing Basis */}
                       <div>
-                        <label className="block text-[10px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-2">Care Billing Option</label>
-                        <select
-                          value={newCaseForm.billingCycle}
-                          onChange={(e) => handleBillingCycleChange(e.target.value)}
-                          className="w-full p-3 border border-slate-200 focus:border-mint outline-none rounded-xl bg-white text-xs font-semibold text-[#1A2421]"
-                        >
-                          <option value="Monthly">Monthly Commit</option>
-                          <option value="Weekly">Weekly Settle</option>
-                        </select>
+                        <label className="block text-[10px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-2">Pricing Basis</label>
+                        <div className="w-full p-3 border border-slate-200 rounded-xl bg-slate-50 text-xs font-semibold text-[#1A2421]">
+                          {CARE_PLAN_CATALOG[newCaseForm.carePlanId].family === "acute"
+                            ? "Fixed short care period · physician reassessment required before renewal"
+                            : "Weekly chronic care rate · continuity benefit applies only to confirmed multi-week periods"}
+                        </div>
                       </div>
 
                       {/* Plan Duration Selector */}
                       <div>
-                        <label className="block text-[10px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-2">Recommended Treatment Duration</label>
+                        <label className="block text-[10px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-2">Confirmed Care Period</label>
                         <select
                           value={newCaseForm.durationText}
                           onChange={(e) => handleDurationChange(e.target.value)}
                           className="w-full p-3 border border-slate-200 focus:border-mint outline-none rounded-xl bg-white text-xs font-semibold text-[#1A2421]"
                         >
-                          {newCaseForm.billingCycle === "Weekly" ? (
-                            <>
-                              <option value="2-Week Setup / Acute">2-Week Setup / Acute</option>
-                              <option value="4-Week Consultation">4-Week Consultation</option>
-                              <option value="8-Week Treatment Plan">8-Week Treatment Plan</option>
-                              <option value="12-Week Support Plan">12-Week Support Plan</option>
-                              <option value="One-Time Consultation">One-Time Consultation</option>
-                            </>
-                          ) : (
-                            <>
-                              <option value="1-Month Consultation">1-Month Consultation</option>
-                              <option value="3-Month Treatment Plan">3-Month Treatment Plan</option>
-                              <option value="6-Month Treatment Plan">6-Month Treatment Plan</option>
-                              <option value="12-Month Support Plan">12-Month Support Plan</option>
-                              <option value="One-Time Consultation">One-Time Consultation</option>
-                            </>
-                          )}
+                          {CARE_PLAN_CATALOG[newCaseForm.carePlanId].family === "acute" ? (
+                            <option value={`${CARE_PLAN_CATALOG[newCaseForm.carePlanId].durationValue}-Day Care Period`}>
+                              {CARE_PLAN_CATALOG[newCaseForm.carePlanId].durationValue}-Day Care Period · reassessment required
+                            </option>
+                          ) : [1, 2, 4, 8, 12].map((weeks) => (
+                            <option key={weeks} value={`${weeks}-Week Care Period`}>
+                              {weeks}-Week Care Period{weeks === 1 ? " · initial period; reassessment required" : ""}
+                            </option>
+                          ))}
                         </select>
                       </div>
 
@@ -28319,12 +28773,13 @@ Exported on: ${new Date().toLocaleDateString()}
                           onChange={(e) => handleConditionsCountChange(Number(e.target.value))}
                           className="w-full p-3 border border-slate-200 focus:border-mint outline-none rounded-xl bg-white text-xs font-semibold text-[#1A2421]"
                         >
-                          <option value={1}>1 Active Concern (Standard)</option>
-                          <option value={2}>2 Active Concerns (+ Intensity Adjustment)</option>
-                          <option value={3}>3 Active Concerns (+ Intensity Adjustment)</option>
-                          <option value={4}>4 Active Concerns (+ Intensity Adjustment)</option>
-                          <option value={5}>5+ Active Concerns (+ Intensity Adjustment)</option>
+                          <option value={1}>1 Active Concern</option>
+                          <option value={2}>2 Active Concerns</option>
+                          <option value={3}>3 Active Concerns</option>
+                          <option value={4}>4 Active Concerns</option>
+                          <option value={5}>5+ Active Concerns</option>
                         </select>
+                        <p className="mt-1.5 text-[10px] text-slate-500">Clinical breadth informs pathway selection; it does not automatically add a fee.</p>
                       </div>
 
                       {/* Treatment Planner & Fee Structure Card (Properly Spaced Layout) */}
@@ -28337,7 +28792,7 @@ Exported on: ${new Date().toLocaleDateString()}
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                           {/* Base Plan Price */}
                           <div>
-                            <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Clinical Care Fee (₹)</label>
+                            <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Confirmed Care Period Fee (₹)</label>
                             <input
                               type="number"
                               value={newCaseForm.basePrice}
@@ -28502,13 +28957,19 @@ Exported on: ${new Date().toLocaleDateString()}
                         required
                       />
                     </div>
+                    </>
+                    )}
                     </div>
 
                     {/* Bottom Actions */}
                     <div className="pt-4 border-t border-slate-900/5 flex justify-end gap-3 flex-shrink-0 mt-4">
                       <button
                         type="button"
-                        onClick={() => setIsNewCaseModalOpen(false)}
+                        onClick={() => {
+                          setIsNewCaseModalOpen(false);
+                          setIsPlanningRegisteredPatient(false);
+                          setPlanningPatientId("");
+                        }}
                         disabled={isCreatingCase}
                         className="px-6 py-2.5 rounded-full border border-slate-200 text-slate-700 text-xs font-bold uppercase tracking-wider hover:bg-slate-50 transition-colors disabled:opacity-50 cursor-pointer"
                       >
@@ -28523,12 +28984,12 @@ Exported on: ${new Date().toLocaleDateString()}
                         {isCreatingCase ? (
                           <>
                             <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                            <span>Creating Workspace...</span>
+                            <span>{isPlanningRegisteredPatient ? "Creating Workspace..." : "Adding Patient..."}</span>
                           </>
                         ) : (
                           <>
                             <Plus className="w-3.5 h-3.5" />
-                            <span>Create Patient Record</span>
+                            <span>{isPlanningRegisteredPatient ? "Complete Patient Record" : "Add Patient"}</span>
                           </>
                         )}
                       </button>
@@ -28708,6 +29169,149 @@ Exported on: ${new Date().toLocaleDateString()}
                   </button>
                 </div>
 
+              </motion.div>
+            </div>
+          )}
+        </AnimatePresence>
+        </Portal>
+
+        {/* 1c. Delete Patient Case Modal with Google Clinical Sheet Option */}
+        <Portal>
+        <AnimatePresence>
+          {deleteTargetPatient && (
+            <div className="fixed inset-0 h-full w-full flex items-center justify-center z-50 pointer-events-none p-4 md:p-6">
+              {/* Backdrop */}
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                onClick={() => {
+                  if (!isDeletingPatient) setDeleteTargetPatient(null);
+                }}
+                className="absolute inset-0 bg-slate-900/40 backdrop-blur-md pointer-events-auto"
+              />
+
+              {/* Modal Container */}
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95, y: 20 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.95, y: 20 }}
+                transition={{ type: "spring", damping: 25, stiffness: 220 }}
+                data-lenis-prevent
+                className="relative max-w-lg w-full p-6 md:p-8 bg-[#FAF9F6] dark:bg-slate-900 border border-white/60 dark:border-slate-800 shadow-2xl rounded-[36px] flex flex-col pointer-events-auto max-h-[90vh] overflow-y-auto"
+              >
+                {/* Modal Header */}
+                <div className="flex items-center justify-between border-b border-slate-900/5 dark:border-slate-800 pb-4 mb-5 flex-shrink-0">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-2xl bg-rose-100 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800/60 flex items-center justify-center text-rose-600 dark:text-rose-400 shadow-sm">
+                      <Trash2 className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">Delete Clinical Case</h3>
+                      <span className="text-[10px] text-rose-600 font-bold uppercase tracking-wider">Permanent Removal & Cleanup</span>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => {
+                      if (!isDeletingPatient) setDeleteTargetPatient(null);
+                    }}
+                    disabled={isDeletingPatient}
+                    className="w-8 h-8 rounded-full border border-slate-200 hover:border-slate-800 flex items-center justify-center transition-all bg-white dark:bg-slate-800 text-slate-600 cursor-pointer disabled:opacity-50"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="space-y-4 text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  {/* Patient Info Card */}
+                  <div className="p-4 rounded-2xl bg-white dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-800 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-bold text-slate-900 dark:text-slate-100">{deleteTargetPatient.name}</span>
+                      <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
+                        {deleteTargetPatient.id}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 font-normal">
+                      <strong>Profile:</strong> {deleteTargetPatient.age || "N/A"} Y/O · {deleteTargetPatient.gender || "N/A"} · {deleteTargetPatient.location || "N/A"}
+                    </p>
+                    {deleteTargetPatient.complaint && (
+                      <p className="text-[11px] text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-900/50 p-2.5 rounded-xl border border-slate-100 dark:border-slate-800 leading-relaxed font-normal">
+                        <strong>Chief Complaint:</strong> {deleteTargetPatient.complaint}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Google Drive / Sheet Deletion Option */}
+                  <div className="p-4 rounded-2xl bg-amber-500/5 dark:bg-amber-500/10 border border-amber-500/20 space-y-3">
+                    <label className="flex items-start gap-3 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={deleteClinicalFilesOption}
+                        onChange={(e) => setDeleteClinicalFilesOption(e.target.checked)}
+                        className="mt-0.5 w-4 h-4 text-rose-600 rounded border-slate-300 focus:ring-rose-500"
+                      />
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-1.5 font-bold text-slate-900 dark:text-slate-100">
+                          <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+                          <span>Delete Google Clinical Sheet & Drive Folder</span>
+                        </div>
+                        <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-normal font-normal">
+                          {deleteClinicalFilesOption
+                            ? "Will permanently purge the Google Spreadsheet and Drive folder created for this patient."
+                            : "Retains Google Drive files in cloud storage; only removes the record from the portal database."}
+                        </p>
+                      </div>
+                    </label>
+                  </div>
+
+                  {/* Security Confirmation Prompt */}
+                  <div className="space-y-2">
+                    <label className="block text-[10px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+                      Type <span className="font-mono text-rose-600 font-extrabold">{deleteTargetPatient.name}</span> to confirm:
+                    </label>
+                    <input
+                      type="text"
+                      value={deleteConfirmInput}
+                      onChange={(e) => setDeleteConfirmInput(e.target.value)}
+                      placeholder={`Enter "${deleteTargetPatient.name}"`}
+                      disabled={isDeletingPatient}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs outline-none focus:border-rose-500 focus:ring-1 focus:ring-rose-500"
+                    />
+                  </div>
+                </div>
+
+                {/* Footer Buttons */}
+                <div className="flex items-center justify-end gap-3 border-t border-slate-900/5 dark:border-slate-800 pt-4 mt-6 flex-shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setDeleteTargetPatient(null)}
+                    disabled={isDeletingPatient}
+                    className="px-5 py-2.5 rounded-full border border-slate-200 hover:border-slate-800 text-xs font-bold uppercase transition-all bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 cursor-pointer disabled:opacity-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleConfirmDeletePatient}
+                    disabled={
+                      isDeletingPatient ||
+                      deleteConfirmInput.trim().toLowerCase() !== deleteTargetPatient.name.trim().toLowerCase()
+                    }
+                    className="px-6 py-2.5 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold uppercase tracking-wider transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shadow-md flex items-center gap-1.5"
+                  >
+                    {isDeletingPatient ? (
+                      <>
+                        <RefreshCw className="w-4 h-4 animate-spin" />
+                        <span>Deleting Case...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Trash2 className="w-4 h-4" />
+                        <span>Delete Case</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </motion.div>
             </div>
           )}
@@ -30359,6 +30963,13 @@ Exported on: ${new Date().toLocaleDateString()}
                       Create New Invoice
                     </h4>
 
+                    {invoiceSource === "confirmed-quotation" && invoiceQuotationMetadata && (
+                      <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-xs font-semibold text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-100">
+                        <div className="font-black uppercase tracking-wider">Approved plan-linked invoice</div>
+                        <p className="mt-1">Items, continuity benefit, approved concession, and totals were synchronized from quotation {invoiceQuotationMetadata.quotationId}.</p>
+                      </div>
+                    )}
+
                     {/* Meta Fields */}
                     <div className="grid grid-cols-2 gap-4">
                       <div>
@@ -30602,7 +31213,7 @@ Exported on: ${new Date().toLocaleDateString()}
                     </div>
 
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                      <label><span className="mb-1.5 block text-[9px] font-bold uppercase tracking-wider text-slate-700">Administrative invoice reason</span><input value={invoiceManualReason} onChange={e => setInvoiceManualReason(e.target.value)} placeholder="Required audit note" className="w-full rounded-xl border border-slate-200 bg-white p-2.5 text-xs font-semibold text-slate-800" /></label>
+                      {invoiceSource === "manual-administrative" && <label><span className="mb-1.5 block text-[9px] font-bold uppercase tracking-wider text-slate-700">Administrative invoice reason</span><input value={invoiceManualReason} onChange={e => setInvoiceManualReason(e.target.value)} placeholder="Required audit note" className="w-full rounded-xl border border-slate-200 bg-white p-2.5 text-xs font-semibold text-slate-800" /></label>}
                       {invoiceDiscount > 0 && <label><span className="mb-1.5 block text-[9px] font-bold uppercase tracking-wider text-slate-700">Concession reason</span><input value={invoiceConcessionReason} onChange={e => setInvoiceConcessionReason(e.target.value)} placeholder="Required when concession applies" className="w-full rounded-xl border border-slate-200 bg-white p-2.5 text-xs font-semibold text-slate-800" /></label>}
                     </div>
 
@@ -30766,6 +31377,48 @@ Exported on: ${new Date().toLocaleDateString()}
                                   <Send className="w-3.5 h-3.5" />
                                   <span>WhatsApp</span>
                                 </button>
+
+                                {/* Confirm Receipt of Payment */}
+                                {inv.status !== "Paid" && (
+                                  <button
+                                    onClick={async () => {
+                                      const grandTotal = Number(inv.grandTotal || 0);
+                                      const confirmed = window.confirm(`Confirm receipt of ₹${grandTotal.toLocaleString("en-IN")} for invoice ${inv.id}?`);
+                                      if (!confirmed) return;
+                                      try {
+                                        const response = await fetch("/api/admin/manual-payments/record", {
+                                          method: "POST",
+                                          headers: { "Content-Type": "application/json" },
+                                          body: JSON.stringify({
+                                            invoiceId: inv.id,
+                                            patientId: selectedInvoicePatient?.id || inv.patientId,
+                                            amountPaise: Math.round(grandTotal * 100),
+                                            paymentMethod: (inv.paymentMode || "UPI").toLowerCase().replace(/\s+/g, "_"),
+                                            referenceNumber: `REC-${Date.now().toString().slice(-6)}`,
+                                          }),
+                                        });
+                                        const result = await response.json();
+                                        if (response.ok && result.success) {
+                                          alert("Payment receipt confirmed successfully! Invoice marked Paid.");
+                                          setInvoicesList((prev) =>
+                                            prev.map((item) => (item.id === inv.id ? { ...item, status: "Paid" } : item))
+                                          );
+                                          void refreshConfirmedPayments();
+                                          void refreshClinicalWork();
+                                        } else {
+                                          alert(result.error || "Failed to confirm payment.");
+                                        }
+                                      } catch (err: any) {
+                                        alert(err.message || "Failed to confirm payment.");
+                                      }
+                                    }}
+                                    className="p-1.5 rounded-lg border border-emerald-400 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 transition-all cursor-pointer flex items-center gap-1 font-bold text-[9px] uppercase tracking-wider"
+                                    title="Confirm Receipt of Payment"
+                                  >
+                                    <CheckCircle className="w-3.5 h-3.5 text-emerald-600" />
+                                    <span>Confirm Payment</span>
+                                  </button>
+                                )}
                               </div>
                             </div>
                           </div>
