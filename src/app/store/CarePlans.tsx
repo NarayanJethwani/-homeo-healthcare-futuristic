@@ -27,7 +27,7 @@ const plans = {
   complex: { name: tiers.complex.name, scope: "3 organ systems", icon: Layers },
   advanced: { name: tiers.advanced.name, scope: "4+ organ systems", icon: Network },
 } as const;
-const periodLabel = (weeks: ClinicalCareDurationWeeks) => weeks === 1 ? "7 days" : weeks + " weeks";
+const periodLabel = (weeks: ClinicalCareDurationWeeks) => weeks === 1 ? "1 week" : weeks + " weeks";
 type Selection = { id: Plan; weeks: ClinicalCareDurationWeeks };
 const maxPlans = 4;
 const modes = [
