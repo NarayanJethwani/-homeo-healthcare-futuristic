@@ -42,8 +42,8 @@ describe("Public care plans", () => {
     const cards = grid.getAllByRole("button");
     expect(cards).toHaveLength(6);
     const plans = [
-      ["Mild Wellness Care", "Single mild, recent concern", "₹1,000", "2 days"],
-      ["Moderate Wellness Care", "Single moderate, recent concern", "₹2,000", "4 days"],
+      ["Mild Wellness Care", "Single mild, recent concern", "₹1,000", "7 days"],
+      ["Moderate Wellness Care", "Single moderate, recent concern", "₹2,000", "7 days"],
       ["Focused Clinical Care", "1 organ system", "₹3,000", "7 days"],
       ["Integrated Chronic Care", "2 organ systems", "₹6,000", "7 days"],
       ["Complex Chronic Care", "3 organ systems", "₹9,000", "7 days"],
@@ -66,14 +66,41 @@ describe("Public care plans", () => {
     }
     press(/Mild Wellness/);
     expect(estimate).toHaveTextContent("₹1,000");
-    expect(estimate).toHaveTextContent("2 days");
+    expect(estimate).toHaveTextContent("7 days");
     expect(screen.queryByRole("group", { name: "Clinical care period" })).toBeNull();
     press(/Moderate Wellness/);
-    expect(estimate).toHaveTextContent("4 days");
+    expect(estimate).toHaveTextContent("7 days");
     expect(estimate).toHaveTextContent("₹2,000");
     press(/Focused Clinical/);
     expect(estimate).toHaveTextContent("7 days");
     expect(estimate).toHaveTextContent("₹3,000");
+  });
+
+  it.each([
+    ["Mild Wellness Care", "₹1,000"],
+    ["Moderate Wellness Care", "₹2,000"],
+  ])("keeps %s at its fixed seven-day fee for new plans through review", (name, fee) => {
+    const card = new RegExp(name);
+    const estimate = screen.getByRole("complementary");
+    for (const weeks of [2, 4, 8, 12]) {
+      press(new RegExp(`^${weeks} weeks$`));
+      expect(button(card)).toHaveTextContent(fee + "7 days");
+    }
+    press(card);
+    expect(estimate).toHaveTextContent(fee + " · 7 days");
+    expect(estimate).toHaveTextContent("Existing plans continue as agreed.");
+    expect(estimate).not.toHaveTextContent(/You save|weeks/);
+    expect(screen.queryByRole("group", { name: "Clinical care period" })).toBeNull();
+    press(/Request doctor review/);
+    const review = screen.getByRole("dialog");
+    expect(review).toHaveTextContent(name + " · 7 days");
+    expect(review).toHaveTextContent(fee + " before delivery");
+    press(/In person in Baner/);
+    const draft = new URL(within(review).getByRole("link").getAttribute("href")!);
+    expect(draft.searchParams.get("text")).not.toMatch(/₹|fees?|days|Wellness/i);
+    press(/^Close$/);
+    press(/Focused Clinical/);
+    expect(estimate).toHaveTextContent("₹3,000 · 7 days");
   });
 
   it("shows the estimate directly and carries the selection into doctor review", () => {

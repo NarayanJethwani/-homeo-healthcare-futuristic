@@ -18,9 +18,10 @@ import s from "./CarePlans.module.css";
 const order = ["acute_mild", "acute_wellness", "focused", "integrated", "complex", "advanced"] as const;
 type Plan = typeof order[number];
 type Panel = "ask" | "review";
+// This pilot applies to new public estimates only. Existing agreements use the original catalogue.
 const plans = {
-  acute_mild: { name: "Mild Wellness Care", scope: "Single mild, recent concern", icon: Leaf, period: "2 days" },
-  acute_wellness: { name: "Moderate Wellness Care", scope: "Single moderate, recent concern", icon: Sprout, period: "4 days" },
+  acute_mild: { name: "Mild Wellness Care", scope: "Single mild, recent concern", icon: Leaf, fixedWeeks: 1 },
+  acute_wellness: { name: "Moderate Wellness Care", scope: "Single moderate, recent concern", icon: Sprout, fixedWeeks: 1 },
   focused: { name: tiers.focused.name, scope: "1 organ system", icon: Focus },
   integrated: { name: tiers.integrated.name, scope: "2 organ systems", icon: Flower2 },
   complex: { name: tiers.complex.name, scope: "3 organ systems", icon: Layers },
@@ -45,12 +46,13 @@ export default function CarePlans() {
   const draft = useRef<HTMLParagraphElement>(null);
   const plan = plans[selected];
   const text = "Hello Dr Jethwani, " + message + " Thank you.";
-  const duration = (id: Plan) => {
+  const planWeeks = (id: Plan) => {
     const item = plans[id];
-    return "period" in item ? item.period : periodLabel(weeks);
+    return "fixedWeeks" in item ? item.fixedWeeks : weeks;
   };
-  const fee = (id: Plan) => calculateTierCarePeriodTotalPaise(id, weeks);
-  const list = calculateTierListCarePeriodTotalPaise(selected, weeks);
+  const duration = (id: Plan) => periodLabel(planWeeks(id));
+  const fee = (id: Plan) => calculateTierCarePeriodTotalPaise(id, planWeeks(id));
+  const list = calculateTierListCarePeriodTotalPaise(selected, planWeeks(selected));
   const total = fee(selected);
   const summary = [plan.name, duration(selected)].join(" · ");
 
@@ -62,7 +64,7 @@ export default function CarePlans() {
   }
 
   function choose(id: Plan) {
-    if ("period" in plans[id]) setWeeks(1);
+    if ("fixedWeeks" in plans[id]) setWeeks(planWeeks(id));
     select(id);
   }
 
@@ -120,8 +122,8 @@ export default function CarePlans() {
               <div><strong>{money(total)}</strong> · {duration(selected)}</div>
               {list > total && <small><s>{money(list)}</s> &nbsp; You save {money(list - total)}</small>}
             </div>
-            {"period" in plan ? (
-              <div className={s.fixed}>{plan.scope}<br />{plan.period} of wellness care</div>
+            {"fixedWeeks" in plan ? (
+              <div className={s.fixed}>New plans only<br />Existing plans continue as agreed.</div>
             ) : (
               <div className={s.periods} role="group" aria-label="Clinical care period">
                 <span>Clinical care period</span>
