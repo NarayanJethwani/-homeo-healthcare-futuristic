@@ -68,7 +68,7 @@ describe("Public care plans", () => {
       const url = new URL(dialog.getByRole("link").getAttribute("href")!);
       expect(url.origin + url.pathname).toBe("https://wa.me/918446056789");
       expect(url.searchParams.get("text")).toContain(phrase);
-      expect(url.searchParams.get("text")).not.toMatch(/₹|organ system|Focused/);
+      expect(url.searchParams.get("text")).not.toMatch(/₹|\bfees?\b|organ system|Focused/i);
     }
   });
 });

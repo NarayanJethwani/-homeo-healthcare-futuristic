@@ -26,9 +26,9 @@ const plans: Record<Plan, { scope?: string; detail: string; period?: string }> =
   advanced: { scope: "4 or more organ systems", detail: "Comprehensive review and coordination." },
 };
 const modes = [
-  ["In person in Baner", "I’d like an in-person consultation at your Baner clinic in Pune. Could you share the next available slots, clinic address and consultation fee?"],
-  ["Online consultation", "I’d like an online consultation. Could you share the next available slots, consultation fee and how to join?"],
-  ["Help me decide", "Could you help me decide whether to visit the Baner clinic or consult online? Please share the available timings and fees for both options."],
+  ["In person in Baner", "I’d like an in-person consultation at your Baner clinic in Pune. Could you share the next available slots and the clinic address?"],
+  ["Online consultation", "I’d like an online consultation. Could you share the next available slots and let me know how to join?"],
+  ["Help me decide", "Could you help me decide whether to visit the Baner clinic or consult online? Please share the available timings for both options."],
 ];
 const clinic = "918446056789";
 const displayName = (id: Plan) => id === "acute_mild" ? "Mild Acute Care" : tiers[id].name;
