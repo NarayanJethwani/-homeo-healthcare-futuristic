@@ -37,26 +37,55 @@ describe("Public care plans", () => {
   });
   afterEach(cleanup);
 
-  it("keeps scope, period and estimate together", () => {
+  it("shows only the six public plans together at their starting prices", () => {
+    const grid = within(screen.getByRole("group", { name: "Care plans" }));
+    const cards = grid.getAllByRole("button");
+    expect(cards).toHaveLength(6);
+    const plans = [
+      ["Mild Wellness Care", "Single mild, recent concern", "₹1,000", "2 days"],
+      ["Moderate Wellness Care", "Single moderate, recent concern", "₹2,000", "4 days"],
+      ["Focused Clinical Care", "1 organ system", "₹3,000", "7 days"],
+      ["Integrated Chronic Care", "2 organ systems", "₹6,000", "7 days"],
+      ["Complex Chronic Care", "3 organ systems", "₹9,000", "7 days"],
+      ["Advanced Chronic Care", "4+ organ systems", "₹12,000", "7 days"],
+    ];
+    plans.forEach((fields, i) => fields.forEach(field => expect(cards[i]).toHaveTextContent(field)));
+    expect(document.body).not.toHaveTextContent(/membership|subacute|₹1,500|3 days/i);
+    expect(screen.queryByRole("button", { name: /^(Recent|Ongoing)$/ })).toBeNull();
+  });
+
+  it("keeps wellness periods fixed and updates all four clinical fees together", () => {
     const estimate = screen.getByRole("complementary");
     press(/^4 weeks$/);
-    expect(estimate).toHaveTextContent("₹10,800");
-    expect(estimate).toHaveTextContent("−₹1,200");
+    expect(estimate).toHaveTextContent("You save ₹1,200");
     for (const [i, name] of [/Focused Clinical/, /Integrated Chronic/, /Complex Chronic/, /Advanced Chronic/].entries()) {
+      const amount = "₹" + ((i + 1) * 10800).toLocaleString("en-IN");
+      expect(button(name)).toHaveTextContent(amount);
       press(name);
-      const scopes = ["1 organ system", "2 organ systems", "3 organ systems", "4 or more organ systems"];
-      expect(estimate).toHaveTextContent(scopes[i]);
-      expect(estimate).toHaveTextContent("₹" + ((i+1)*10800).toLocaleString("en-IN"));
+      expect(estimate).toHaveTextContent(amount);
     }
-    press(/^Recent$/);
-    expect(estimate).not.toHaveTextContent("Care scope");
+    press(/Mild Wellness/);
     expect(estimate).toHaveTextContent("₹1,000");
     expect(estimate).toHaveTextContent("2 days");
-    press(/Acute Wellness/);
+    expect(screen.queryByRole("group", { name: "Clinical care period" })).toBeNull();
+    press(/Moderate Wellness/);
     expect(estimate).toHaveTextContent("4 days");
     expect(estimate).toHaveTextContent("₹2,000");
-    expect(screen.queryByText(/membership/i)).toBeNull();
-    expect(screen.queryByText("Payment period")).toBeNull();
+    press(/Focused Clinical/);
+    expect(estimate).toHaveTextContent("7 days");
+    expect(estimate).toHaveTextContent("₹3,000");
+  });
+
+  it("shares the selected card and period with presentation mode", () => {
+    press(/Integrated Chronic/);
+    press(/^4 weeks$/);
+    press(/^Present plans$/);
+    const dialog = within(screen.getByRole("dialog", { name: "Present care plans" }));
+    expect(dialog.getByRole("complementary")).toHaveTextContent("₹21,600");
+    fireEvent.click(dialog.getByRole("button", { name: /Advanced Chronic/ }));
+    fireEvent.click(dialog.getByRole("button", { name: "Exit presentation" }));
+    expect(screen.getByRole("complementary")).toHaveTextContent("₹43,200");
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("uses reviewed WhatsApp drafts without sending fee or clinical details", () => {
