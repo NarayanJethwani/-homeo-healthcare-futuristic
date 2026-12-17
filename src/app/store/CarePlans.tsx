@@ -126,26 +126,34 @@ export default function CarePlans() {
 
   return (
     <div className={s.store}>
-      <section className={s.compare} id="care-pathways-pricing" aria-label="Compare care plans">
-        <Image src="/store/wild-rose.webp" width={1200} height={800} alt="" className={s.art} loading="eager" fetchPriority="high" />
+      <section className={s.hero}>
+        <div className={s.wrap}>
+          <Image src="/store/wild-rose.webp" width={1200} height={800} alt="" className={s.art} loading="eager" fetchPriority="high" />
+          <div className={s.eyebrow}>Baner, Pune &nbsp; / &nbsp; Online</div>
+          <h1>Care plans &amp; fees</h1>
+          <p>Your doctor confirms your plan and fees before you pay.</p>
+          <div className={s.actions}>
+            <a href="#care-pathways-pricing" className={s.primary}>View plans <ArrowRight size={18} aria-hidden /></a>
+            <button className={s.outline} onClick={() => open("ask")}><MessageCircle size={20} aria-hidden />Ask the doctor</button>
+          </div>
+        </div>
+      </section>
+      <section className={s.compare} id="care-pathways-pricing" tabIndex={-1} aria-label="Compare care plans">
         <div className={s.wrap}>
           <div className={s.intro}>
             <div>
-              <div className={s.eyebrow}>Homeo Healthcare &nbsp; / &nbsp; Baner, Pune &amp; Online</div>
-              <h1>Choose your personalised care plan</h1>
+              <div className={s.eyebrow}>Fee calculator</div>
+              <h2>Choose your personalised care plan</h2>
               <p aria-live="polite">{combination
                 ? atLimit ? "4 plan types selected. Remove one to add another."
                   : `${entries.length} of 4 plan types selected. Set quantities and durations below.`
-                : "For new and returning patients. Your doctor confirms your plan and fee before payment."}</p>
+                : "For new and returning patients. Choose one plan or combine up to four."}</p>
             </div>
             <div className={s.controls}>
               <button className={s.combine} aria-pressed={!!combination} onClick={toggleCombination}>
                 <Layers size={17} aria-hidden />Combine plans
               </button>
               <a href="#plan-estimate" className={s.jump}>View estimate</a>
-              <button className={s.primary} onClick={() => open("ask")}>
-                <MessageCircle size={18} aria-hidden />Ask the doctor
-              </button>
             </div>
           </div>
           <div className={s.grid} role="group" aria-label="Care plans">

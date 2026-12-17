@@ -37,6 +37,14 @@ describe("Public care plans", () => {
   });
   afterEach(cleanup);
 
+  it("links the rose hero directly to the calculator and opens consultation choices", () => {
+    expect(screen.getByRole("heading", { level: 1, name: "Care plans & fees" })).toBeVisible();
+    const grid = screen.getByRole("region", { name: "Compare care plans" });
+    expect(screen.getByRole("link", { name: "View plans" })).toHaveAttribute("href", "#" + grid.id);
+    press(/^Ask the doctor$/);
+    expect(screen.getByRole("dialog", { name: "Ask the doctor" })).toBeVisible();
+  });
+
   it("shows only the six public plans together at their starting prices", () => {
     const grid = within(screen.getByRole("group", { name: "Care plans" }));
     const cards = grid.getAllByRole("button");
