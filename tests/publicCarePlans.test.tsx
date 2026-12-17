@@ -95,6 +95,47 @@ describe("Public care plans", () => {
     expect(review).toHaveTextContent("Total ₹21,200 before delivery");
   });
 
+  it("quotes two one-week Mild plans plus one two-week Moderate plan for ₹6,000", () => {
+    expect(screen.queryByRole("button", { name: /Increase .* quantity/ })).toBeNull();
+    press(/^Mild Wellness/);
+    press(/^Combine plans$/);
+    press(/^Increase Mild/);
+    press(/^Moderate Wellness/);
+    fireEvent.change(screen.getByRole("combobox", { name: "Moderate Wellness Care duration" }), { target: { value: "2" } });
+    const estimate = screen.getByRole("complementary");
+    expect(estimate).toHaveTextContent("Total for 3 plans₹6,000");
+    expect(button(/^Mild Wellness/)).toHaveTextContent("₹2,0002 × 1 week");
+    press(/Request doctor review/);
+    const review = screen.getByRole("dialog");
+    expect(review).toHaveTextContent("2 × Mild Wellness Care · 1 week · ₹2,000");
+    expect(review).toHaveTextContent("1 × Moderate Wellness Care · 2 weeks · ₹4,000");
+    expect(review).toHaveTextContent("Total ₹6,000 before delivery");
+    press(/^Close$/);
+    press(/^Remove Mild/);
+    expect(estimate).toHaveTextContent("Total for 1 plan₹4,000");
+    press(/^Mild Wellness/);
+    expect(estimate).toHaveTextContent("Total for 2 plans₹5,000");
+  });
+
+  it("limits quantities, discounts duration only, and returns to one copy in single mode", () => {
+    press(/^Mild Wellness/);
+    press(/^Combine plans$/);
+    expect(button(/^Decrease Mild/)).toBeDisabled();
+    const estimate = screen.getByRole("complementary");
+    for (let i = 1; i < 4; i++) press(/^Increase Mild/);
+    expect(button(/^Increase Mild/)).toBeDisabled();
+    expect(estimate).toHaveTextContent("Total for 4 plans₹4,000");
+    expect(estimate).not.toHaveTextContent(/You save/);
+    fireEvent.change(screen.getByRole("combobox", { name: "Mild Wellness Care duration" }), { target: { value: "4" } });
+    expect(estimate).toHaveTextContent("Total for 4 plans₹14,400");
+    expect(estimate).toHaveTextContent("You save ₹1,600");
+    press(/^Decrease Mild/);
+    expect(estimate).toHaveTextContent("Total for 3 plans₹10,800");
+    press(/^Combine plans$/);
+    expect(estimate).toHaveTextContent("₹3,600 · 4 weeks");
+    expect(screen.queryByRole("button", { name: /Increase .* quantity/ })).toBeNull();
+  });
+
   it("combines a week of Moderate Wellness and two weeks of Focused Care without transmitting estimates", () => {
     press(/Moderate Wellness/);
     press(/^Combine plans$/);
