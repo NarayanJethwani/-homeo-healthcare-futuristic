@@ -28,6 +28,8 @@ const plans = {
   advanced: { name: tiers.advanced.name, scope: "4+ organ systems", icon: Network },
 } as const;
 const periodLabel = (weeks: ClinicalCareDurationWeeks) => weeks === 1 ? "7 days" : weeks + " weeks";
+type Selection = { id: Plan; weeks: ClinicalCareDurationWeeks };
+const maxPlans = 4;
 const modes = [
   ["In person in Baner", "I’d like an in-person consultation at your Baner clinic in Pune. Could you share the next available slots and the clinic address?"],
   ["Online consultation", "I’d like an online consultation. Could you share the next available slots and let me know how to join?"],
@@ -39,6 +41,7 @@ const money = (paise: number) => "₹" + (paise / 100).toLocaleString("en-IN");
 export default function CarePlans() {
   const [selected, select] = useState<Plan>("focused");
   const [weeks, setWeeks] = useState<ClinicalCareDurationWeeks>(1);
+  const [combination, setCombination] = useState<Selection[] | null>(null);
   const [panel, setPanel] = useState<Panel>("ask");
   const [message, setMessage] = useState("");
   const [status, setStatus] = useState("");
@@ -46,15 +49,37 @@ export default function CarePlans() {
   const draft = useRef<HTMLParagraphElement>(null);
   const plan = plans[selected];
   const text = "Hello Dr Jethwani, " + message + " Thank you.";
+  const entries = combination ?? [{ id: selected, weeks }];
+  const atLimit = entries.length >= maxPlans;
   const planWeeks = (id: Plan) => {
     const item = plans[id];
-    return "fixedWeeks" in item ? item.fixedWeeks : weeks;
+    if ("fixedWeeks" in item) return item.fixedWeeks;
+    return combination ? combination.find(entry => entry.id === id)?.weeks ?? 1 : weeks;
   };
   const duration = (id: Plan) => periodLabel(planWeeks(id));
   const fee = (id: Plan) => calculateTierCarePeriodTotalPaise(id, planWeeks(id));
-  const list = calculateTierListCarePeriodTotalPaise(selected, planWeeks(selected));
-  const total = fee(selected);
-  const summary = [plan.name, duration(selected)].join(" · ");
+  const list = entries.reduce((sum, { id }) => sum + calculateTierListCarePeriodTotalPaise(id, planWeeks(id)), 0);
+  const total = entries.reduce((sum, { id }) => sum + fee(id), 0);
+  const includesWellness = entries.some(({ id }) => "fixedWeeks" in plans[id]);
+
+  function toggleCombination() {
+    if (combination) {
+      if (combination.length) {
+        select(combination[0].id);
+        setWeeks(combination[0].weeks);
+      }
+      setCombination(null);
+    } else {
+      setCombination([{ id: selected, weeks }]);
+    }
+  }
+
+  function changeDuration(id: Plan, value: string) {
+    const period = periods.find(n => String(n) === value);
+    if (period && combination && !("fixedWeeks" in plans[id])) {
+      setCombination(combination.map(item => item.id === id ? { id, weeks: period } : item));
+    }
+  }
 
   function open(view: Panel) {
     setMessage("");
@@ -64,6 +89,14 @@ export default function CarePlans() {
   }
 
   function choose(id: Plan) {
+    if (combination) {
+      if (combination.some(item => item.id === id)) {
+        setCombination(combination.filter(item => item.id !== id));
+      } else if (!atLimit) {
+        setCombination([...combination, { id, weeks: 1 }]);
+      }
+      return;
+    }
     if ("fixedWeeks" in plans[id]) setWeeks(planWeeks(id));
     select(id);
   }
@@ -87,9 +120,15 @@ export default function CarePlans() {
             <div>
               <div className={s.eyebrow}>Homeo Healthcare &nbsp; / &nbsp; Baner, Pune &amp; Online</div>
               <h1>Choose your personalised care plan</h1>
-              <p>Fees are per person. Your doctor confirms the plan and fee before you pay.</p>
+              <p aria-live="polite">{combination
+                ? atLimit ? "4 plans selected. Remove a plan to add another."
+                  : `${entries.length} of 4 selected. Tap cards to add or remove plans. Set each period below.`
+                : "Fees are per person. Your doctor confirms the plan and fee before you pay."}</p>
             </div>
             <div className={s.controls}>
+              <button className={s.combine} aria-pressed={!!combination} onClick={toggleCombination}>
+                <Layers size={17} aria-hidden />Combine plans
+              </button>
               <a href="#plan-estimate" className={s.jump}>View estimate</a>
               <button className={s.primary} onClick={() => open("ask")}>
                 <MessageCircle size={18} aria-hidden />Ask the doctor
@@ -99,13 +138,14 @@ export default function CarePlans() {
           <div className={s.grid} role="group" aria-label="Care plans">
             {order.map(id => {
               const { icon: Icon, name, scope } = plans[id];
+              const checked = entries.some(item => item.id === id);
               return (
-                <button key={id} className={s.choice} data-plan={id} aria-pressed={id === selected}
+                <button key={id} className={s.choice} data-plan={id} aria-pressed={checked} disabled={atLimit && !checked}
                   onClick={() => choose(id)}>
                   <span className={s.cardTop}>
                     <span className={s.icon}><Icon size={23} strokeWidth={1.7} aria-hidden /></span>
                     <span className={s.name}>{name}</span>
-                    <span className={s.tick} aria-hidden>{id === selected && <Check size={14} strokeWidth={3} />}</span>
+                    <span className={s.tick} aria-hidden>{checked && <Check size={14} strokeWidth={3} />}</span>
                   </span>
                   <span className={s.scope}>{scope}</span>
                   <span className={s.cardBottom}>
@@ -118,11 +158,28 @@ export default function CarePlans() {
           </div>
           <aside id="plan-estimate" className={s.estimate} aria-label="Estimated care fee">
             <div className={s.total} aria-live="polite" aria-atomic="true">
-              <b>{plan.name}</b>
-              <div><strong>{money(total)}</strong> · {duration(selected)}</div>
+              <b>{combination ? `Total for ${entries.length} ${entries.length === 1 ? "plan" : "plans"}` : plan.name}</b>
+              <div><strong>{money(total)}</strong>{!combination && ` · ${duration(selected)}`}</div>
               {list > total && <small><s>{money(list)}</s> &nbsp; You save {money(list - total)}</small>}
             </div>
-            {"fixedWeeks" in plan ? (
+            {combination ? (
+              <div className={s.items} role="group" aria-label="Selected plans">
+                {!entries.length && <span>Select up to four plans above.</span>}
+                {entries.map(({ id, weeks: period }) => (
+                  <div className={s.item} key={id}>
+                    <span>{plans[id].name}</span>
+                    {"fixedWeeks" in plans[id] ? <span>{duration(id)}</span> : (
+                      <select aria-label={plans[id].name + " duration"} value={period}
+                        onChange={event => changeDuration(id, event.target.value)}>
+                        {periods.map(n => <option key={n} value={n}>{periodLabel(n)}</option>)}
+                      </select>
+                    )}
+                    <strong>{money(fee(id))}</strong>
+                    <button aria-label={"Remove " + plans[id].name} onClick={() => choose(id)}><X size={16} /></button>
+                  </div>
+                ))}
+              </div>
+            ) : "fixedWeeks" in plan ? (
               <div className={s.fixed}>New plans only<br />Existing plans continue as agreed.</div>
             ) : (
               <div className={s.periods} role="group" aria-label="Clinical care period">
@@ -133,13 +190,15 @@ export default function CarePlans() {
               </div>
             )}
             <div className={s.review}>
-              <button className={s.primary} onClick={() => open("review")}>
+              <button className={s.primary} disabled={!entries.length} onClick={() => open("review")}>
                 Request doctor review <ArrowRight size={17} aria-hidden />
               </button>
               <small>Delivery to be confirmed · No payment now</small>
             </div>
           </aside>
-          <p className={s.note}>Organ system counts are a guide. Several symptoms can involve the same system.</p>
+          <p className={s.note}>{combination
+            ? `Your doctor confirms the combination, timing and fees.${includesWellness ? " Seven-day wellness rates apply to new plans only. Existing plans continue as agreed." : ""}`
+            : "Organ system counts are a guide. Several symptoms can involve the same system."}</p>
         </div>
       </section>
       <section className={s.doctor}>
@@ -154,7 +213,12 @@ export default function CarePlans() {
         <button className={s.close} aria-label="Close" onClick={() => modal.current?.close()}><X /></button>
         <div className={s.eyebrow}>Homeo Healthcare · WhatsApp</div>
         <h2 id="consult-title">{panel === "ask" ? "Ask the doctor" : "Review your estimate"}</h2>
-        {panel === "review" && <p>{summary} · {plan.scope} · {money(total)} before delivery. Your estimate stays on this page.</p>}
+        {panel === "review" && (combination ? <>
+          <ul className={s.breakdown}>
+            {entries.map(({ id }) => <li key={id}>{plans[id].name} · {duration(id)} · {money(fee(id))}</li>)}
+          </ul>
+          <p><b>Total {money(total)} before delivery.</b> Your doctor confirms the combination and timing. Your estimate stays on this page.</p>
+        </> : <p>{plan.name} · {duration(selected)} · {plan.scope} · {money(total)} before delivery. Your estimate stays on this page.</p>)}
         <p>Choose how you’d like to consult Dr Narayan Jethwani. We’ll prepare a WhatsApp message for you.</p>
         <div className={s.modes}>{modes.map(([label, body]) =>
           <button key={label} aria-pressed={message === body} onClick={() => { setMessage(body); setStatus(""); }}>{label}</button>

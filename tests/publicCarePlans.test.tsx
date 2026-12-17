@@ -103,6 +103,54 @@ describe("Public care plans", () => {
     expect(estimate).toHaveTextContent("₹3,000 · 7 days");
   });
 
+  it("combines a week of Moderate Wellness and two weeks of Focused Care without transmitting estimates", () => {
+    press(/Moderate Wellness/);
+    press(/^Combine plans$/);
+    press(/Focused Clinical/);
+    const estimate = screen.getByRole("complementary");
+    const control = screen.getByRole("combobox", { name: "Focused Clinical Care duration" });
+    fireEvent.change(control, { target: { value: "2" } });
+    expect(estimate).toHaveTextContent("Total for 2 plans₹8,000");
+    expect(screen.getByText(/Existing plans continue/)).toBeVisible();
+    expect(screen.getAllByRole("combobox")).toHaveLength(1);
+    expect(button(/^Focused Clinical/)).toHaveTextContent("₹6,0002 weeks");
+    press(/Request doctor review/);
+    const review = screen.getByRole("dialog");
+    expect(review).toHaveTextContent("Moderate Wellness Care · 7 days · ₹2,000");
+    expect(review).toHaveTextContent("Focused Clinical Care · 2 weeks · ₹6,000");
+    expect(review).toHaveTextContent("Total ₹8,000 before delivery");
+    press(/Online consultation/);
+    const url = new URL(within(review).getByRole("link").getAttribute("href")!);
+    expect(url.searchParams.get("text")).not.toMatch(/₹|fees?|days|weeks|Wellness|Focused/i);
+  });
+
+  it("prices each duration independently and handles removal, the four-plan limit and empty state", () => {
+    const estimate = screen.getByRole("complementary");
+    press(/^4 weeks$/);
+    press(/^Combine plans$/);
+    press(/^Integrated Chronic/);
+    fireEvent.change(screen.getByRole("combobox", { name: "Integrated Chronic Care duration" }), { target: { value: "8" } });
+    press(/^Mild Wellness/);
+    expect(estimate).toHaveTextContent("Total for 3 plans₹52,600");
+    expect(estimate).toHaveTextContent("You save ₹8,400");
+    press(/^Advanced Chronic/);
+    expect(estimate).toHaveTextContent("Total for 4 plans₹64,600");
+    expect(button(/^Complex Chronic/)).toBeDisabled();
+    press(/^Remove Integrated/);
+    expect(estimate).toHaveTextContent("Total for 3 plans₹23,800");
+    expect(button(/^Complex Chronic/)).toBeEnabled();
+    expect(screen.getByRole("combobox", { name: "Focused Clinical Care duration" })).toHaveValue("4");
+    press(/^Advanced Chronic/);
+    press(/^Mild Wellness/);
+    press(/^Focused Clinical/);
+    expect(button(/Request doctor review/)).toBeDisabled();
+    expect(estimate).toHaveTextContent("Select up to four plans");
+    press(/^Complex Chronic/);
+    press(/^Combine plans$/);
+    expect(estimate).toHaveTextContent("₹9,000 · 7 days");
+    expect(screen.queryByRole("combobox")).toBeNull();
+  });
+
   it("shows the estimate directly and carries the selection into doctor review", () => {
     expect(screen.queryByRole("button", { name: /Present plans/i })).toBeNull();
     expect(document.querySelector('dialog[aria-label="Present care plans"]')).toBeNull();
