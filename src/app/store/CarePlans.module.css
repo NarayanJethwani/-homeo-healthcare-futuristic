@@ -96,7 +96,7 @@
 .total b, .periods span { display: block; font-size: 14px; font-weight: 600; color: #d5efe9; margin-bottom: 6px; }
 .total small { color: #a8f1de; }
 .total s { color: #cfdee7; }
-.review, .periods, .fixed { text-align: center; }
+.review, .periods { text-align: center; }
 .periods div { gap: 6px; justify-content: center; }
 .periods button { padding: 8px 12px; border: 1px solid #789099; border-radius: 40px; font-size: 14px; font-weight: 600; }
 .periods button:hover { border-color: white; }

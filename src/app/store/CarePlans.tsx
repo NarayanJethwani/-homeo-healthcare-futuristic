@@ -9,8 +9,8 @@ import { useRef, useState } from "react";
 import {
   CLINICAL_CARE_TIER_OPTIONS as tiers,
   ALLOWED_CARE_DURATIONS as periods,
-  calculateTierCarePeriodTotalPaise,
-  calculateTierListCarePeriodTotalPaise,
+  calculateCarePeriodTotalPaise,
+  calculateListCarePeriodTotalPaise,
   type ClinicalCareDurationWeeks,
 } from "@/features/store-clinical-care/domain/types";
 import s from "./CarePlans.module.css";
@@ -18,10 +18,10 @@ import s from "./CarePlans.module.css";
 const order = ["acute_mild", "acute_wellness", "focused", "integrated", "complex", "advanced"] as const;
 type Plan = typeof order[number];
 type Panel = "ask" | "review";
-// This pilot applies to new public estimates only. Existing agreements use the original catalogue.
+// Public estimates use weekly pricing for all six plans. Booked plans keep their agreed terms.
 const plans = {
-  acute_mild: { name: "Mild Wellness Care", scope: "Single mild, recent concern", icon: Leaf, fixedWeeks: 1 },
-  acute_wellness: { name: "Moderate Wellness Care", scope: "Single moderate, recent concern", icon: Sprout, fixedWeeks: 1 },
+  acute_mild: { name: "Mild Wellness Care", scope: "Single mild, recent concern", icon: Leaf },
+  acute_wellness: { name: "Moderate Wellness Care", scope: "Single moderate, recent concern", icon: Sprout },
   focused: { name: tiers.focused.name, scope: "1 organ system", icon: Focus },
   integrated: { name: tiers.integrated.name, scope: "2 organ systems", icon: Flower2 },
   complex: { name: tiers.complex.name, scope: "3 organ systems", icon: Layers },
@@ -51,16 +51,13 @@ export default function CarePlans() {
   const text = "Hello Dr Jethwani, " + message + " Thank you.";
   const entries = combination ?? [{ id: selected, weeks }];
   const atLimit = entries.length >= maxPlans;
-  const planWeeks = (id: Plan) => {
-    const item = plans[id];
-    if ("fixedWeeks" in item) return item.fixedWeeks;
-    return combination ? combination.find(entry => entry.id === id)?.weeks ?? 1 : weeks;
-  };
+  const planWeeks = (id: Plan) => combination
+    ? combination.find(entry => entry.id === id)?.weeks ?? 1 : weeks;
   const duration = (id: Plan) => periodLabel(planWeeks(id));
-  const fee = (id: Plan) => calculateTierCarePeriodTotalPaise(id, planWeeks(id));
-  const list = entries.reduce((sum, { id }) => sum + calculateTierListCarePeriodTotalPaise(id, planWeeks(id)), 0);
+  const fee = (id: Plan) => calculateCarePeriodTotalPaise(tiers[id].weeklyRatePaise, planWeeks(id));
+  const list = entries.reduce((sum, item) =>
+    sum + calculateListCarePeriodTotalPaise(tiers[item.id].weeklyRatePaise, item.weeks), 0);
   const total = entries.reduce((sum, { id }) => sum + fee(id), 0);
-  const includesWellness = entries.some(({ id }) => "fixedWeeks" in plans[id]);
 
   function toggleCombination() {
     if (combination) {
@@ -76,7 +73,7 @@ export default function CarePlans() {
 
   function changeDuration(id: Plan, value: string) {
     const period = periods.find(n => String(n) === value);
-    if (period && combination && !("fixedWeeks" in plans[id])) {
+    if (period && combination) {
       setCombination(combination.map(item => item.id === id ? { id, weeks: period } : item));
     }
   }
@@ -97,7 +94,6 @@ export default function CarePlans() {
       }
       return;
     }
-    if ("fixedWeeks" in plans[id]) setWeeks(planWeeks(id));
     select(id);
   }
 
@@ -123,7 +119,7 @@ export default function CarePlans() {
               <p aria-live="polite">{combination
                 ? atLimit ? "4 plans selected. Remove a plan to add another."
                   : `${entries.length} of 4 selected. Tap cards to add or remove plans. Set each period below.`
-                : "Fees are per person. Your doctor confirms the plan and fee before you pay."}</p>
+                : "For new and returning patients. Your doctor confirms your plan and fee before payment."}</p>
             </div>
             <div className={s.controls}>
               <button className={s.combine} aria-pressed={!!combination} onClick={toggleCombination}>
@@ -168,22 +164,18 @@ export default function CarePlans() {
                 {entries.map(({ id, weeks: period }) => (
                   <div className={s.item} key={id}>
                     <span>{plans[id].name}</span>
-                    {"fixedWeeks" in plans[id] ? <span>{duration(id)}</span> : (
-                      <select aria-label={plans[id].name + " duration"} value={period}
-                        onChange={event => changeDuration(id, event.target.value)}>
-                        {periods.map(n => <option key={n} value={n}>{periodLabel(n)}</option>)}
-                      </select>
-                    )}
+                    <select aria-label={plans[id].name + " duration"} value={period}
+                      onChange={event => changeDuration(id, event.target.value)}>
+                      {periods.map(n => <option key={n} value={n}>{periodLabel(n)}</option>)}
+                    </select>
                     <strong>{money(fee(id))}</strong>
                     <button aria-label={"Remove " + plans[id].name} onClick={() => choose(id)}><X size={16} /></button>
                   </div>
                 ))}
               </div>
-            ) : "fixedWeeks" in plan ? (
-              <div className={s.fixed}>New plans only<br />Existing plans continue as agreed.</div>
             ) : (
-              <div className={s.periods} role="group" aria-label="Clinical care period">
-                <span>Clinical care period</span>
+              <div className={s.periods} role="group" aria-label="Care period">
+                <span>Care period</span>
                 <div>{periods.map(n =>
                   <button key={n} aria-pressed={weeks === n} onClick={() => setWeeks(n)}>{periodLabel(n)}</button>
                 )}</div>
@@ -197,7 +189,7 @@ export default function CarePlans() {
             </div>
           </aside>
           <p className={s.note}>{combination
-            ? `Your doctor confirms the combination, timing and fees.${includesWellness ? " Seven-day wellness rates apply to new plans only. Existing plans continue as agreed." : ""}`
+            ? "Discounts apply to each plan separately. Your doctor confirms the combination, timing and fees."
             : "Organ system counts are a guide. Several symptoms can involve the same system."}</p>
         </div>
       </section>

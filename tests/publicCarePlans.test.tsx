@@ -54,53 +54,45 @@ describe("Public care plans", () => {
     expect(screen.queryByRole("button", { name: /^(Recent|Ongoing)$/ })).toBeNull();
   });
 
-  it("keeps wellness periods fixed and updates all four clinical fees together", () => {
+  it.each([
+    ["7 days", 1000], ["2 weeks", 2000], ["4 weeks", 3600], ["8 weeks", 6800], ["12 weeks", 9600],
+  ] as const)("uses consistent prices for all six single plans at %s", (label, mildFee) => {
     const estimate = screen.getByRole("complementary");
-    press(/^4 weeks$/);
-    expect(estimate).toHaveTextContent("You save ₹1,200");
-    for (const [i, name] of [/Focused Clinical/, /Integrated Chronic/, /Complex Chronic/, /Advanced Chronic/].entries()) {
-      const amount = "₹" + ((i + 1) * 10800).toLocaleString("en-IN");
-      expect(button(name)).toHaveTextContent(amount);
-      press(name);
-      expect(estimate).toHaveTextContent(amount);
-    }
-    press(/Mild Wellness/);
-    expect(estimate).toHaveTextContent("₹1,000");
-    expect(estimate).toHaveTextContent("7 days");
-    expect(screen.queryByRole("group", { name: "Clinical care period" })).toBeNull();
-    press(/Moderate Wellness/);
-    expect(estimate).toHaveTextContent("7 days");
-    expect(estimate).toHaveTextContent("₹2,000");
-    press(/Focused Clinical/);
-    expect(estimate).toHaveTextContent("7 days");
-    expect(estimate).toHaveTextContent("₹3,000");
+    press(new RegExp(`^${label}$`));
+    const cards = within(screen.getByRole("group", { name: "Care plans" })).getAllByRole("button");
+    [1, 2, 3, 6, 9, 12].forEach((factor, index) => {
+      const amount = "₹" + (factor * mildFee).toLocaleString("en-IN");
+      expect(cards[index]).toHaveTextContent(amount + label);
+      fireEvent.click(cards[index]);
+      expect(estimate).toHaveTextContent(amount + " · " + label);
+    });
+    expect(document.body).not.toHaveTextContent(/new plans only/i);
   });
 
-  it.each([
-    ["Mild Wellness Care", "₹1,000"],
-    ["Moderate Wellness Care", "₹2,000"],
-  ])("keeps %s at its fixed seven-day fee for new plans through review", (name, fee) => {
-    const card = new RegExp(name);
-    const estimate = screen.getByRole("complementary");
-    for (const weeks of [2, 4, 8, 12]) {
-      press(new RegExp(`^${weeks} weeks$`));
-      expect(button(card)).toHaveTextContent(fee + "7 days");
+  it("applies individual periods and savings to both wellness plans in a combination", () => {
+    press(/^Mild Wellness/);
+    press(/^4 weeks$/);
+    press(/^Combine plans$/);
+    press(/^Moderate Wellness/);
+    const mild = screen.getByRole("combobox", { name: "Mild Wellness Care duration" });
+    const moderate = screen.getByRole("combobox", { name: "Moderate Wellness Care duration" });
+    expect(mild).toHaveValue("4");
+    for (const select of [mild, moderate]) {
+      expect(within(select).getAllByRole("option").map(option => option.textContent))
+        .toEqual(["7 days", "2 weeks", "4 weeks", "8 weeks", "12 weeks"]);
     }
-    press(card);
-    expect(estimate).toHaveTextContent(fee + " · 7 days");
-    expect(estimate).toHaveTextContent("Existing plans continue as agreed.");
-    expect(estimate).not.toHaveTextContent(/You save|weeks/);
-    expect(screen.queryByRole("group", { name: "Clinical care period" })).toBeNull();
+    fireEvent.change(moderate, { target: { value: "12" } });
+    const estimate = screen.getByRole("complementary");
+    expect(estimate).toHaveTextContent("Total for 2 plans₹22,800");
+    expect(estimate).toHaveTextContent("You save ₹5,200");
+    fireEvent.change(mild, { target: { value: "2" } });
+    expect(estimate).toHaveTextContent("Total for 2 plans₹21,200");
+    expect(estimate).toHaveTextContent("You save ₹4,800");
     press(/Request doctor review/);
     const review = screen.getByRole("dialog");
-    expect(review).toHaveTextContent(name + " · 7 days");
-    expect(review).toHaveTextContent(fee + " before delivery");
-    press(/In person in Baner/);
-    const draft = new URL(within(review).getByRole("link").getAttribute("href")!);
-    expect(draft.searchParams.get("text")).not.toMatch(/₹|fees?|days|Wellness/i);
-    press(/^Close$/);
-    press(/Focused Clinical/);
-    expect(estimate).toHaveTextContent("₹3,000 · 7 days");
+    expect(review).toHaveTextContent("Mild Wellness Care · 2 weeks · ₹2,000");
+    expect(review).toHaveTextContent("Moderate Wellness Care · 12 weeks · ₹19,200");
+    expect(review).toHaveTextContent("Total ₹21,200 before delivery");
   });
 
   it("combines a week of Moderate Wellness and two weeks of Focused Care without transmitting estimates", () => {
@@ -111,8 +103,7 @@ describe("Public care plans", () => {
     const control = screen.getByRole("combobox", { name: "Focused Clinical Care duration" });
     fireEvent.change(control, { target: { value: "2" } });
     expect(estimate).toHaveTextContent("Total for 2 plans₹8,000");
-    expect(screen.getByText(/Existing plans continue/)).toBeVisible();
-    expect(screen.getAllByRole("combobox")).toHaveLength(1);
+    expect(screen.getAllByRole("combobox")).toHaveLength(2);
     expect(button(/^Focused Clinical/)).toHaveTextContent("₹6,0002 weeks");
     press(/Request doctor review/);
     const review = screen.getByRole("dialog");
