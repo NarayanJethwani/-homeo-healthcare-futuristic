@@ -76,15 +76,17 @@ describe("Public care plans", () => {
     expect(estimate).toHaveTextContent("₹3,000");
   });
 
-  it("shares the selected card and period with presentation mode", () => {
+  it("shows the estimate directly and carries the selection into doctor review", () => {
+    expect(screen.queryByRole("button", { name: /Present plans/i })).toBeNull();
+    expect(document.querySelector('dialog[aria-label="Present care plans"]')).toBeNull();
     press(/Integrated Chronic/);
     press(/^4 weeks$/);
-    press(/^Present plans$/);
-    const dialog = within(screen.getByRole("dialog", { name: "Present care plans" }));
-    expect(dialog.getByRole("complementary")).toHaveTextContent("₹21,600");
-    fireEvent.click(dialog.getByRole("button", { name: /Advanced Chronic/ }));
-    fireEvent.click(dialog.getByRole("button", { name: "Exit presentation" }));
-    expect(screen.getByRole("complementary")).toHaveTextContent("₹43,200");
+    expect(screen.getByRole("complementary")).toHaveTextContent("₹21,600");
+    press(/Request doctor review/);
+    const dialog = screen.getByRole("dialog", { name: "Review your estimate" });
+    expect(dialog).toHaveTextContent("Integrated Chronic Care");
+    expect(dialog).toHaveTextContent("₹21,600");
+    press(/^Close$/);
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 

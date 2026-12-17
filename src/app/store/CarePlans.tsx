@@ -3,7 +3,7 @@
 import Image from "next/image";
 import {
   ArrowRight, CalendarDays, Check, Flower2, Focus, Layers, Leaf, MessageCircle,
-  Network, Presentation, Sprout, X,
+  Network, Sprout, X,
 } from "lucide-react";
 import { useRef, useState } from "react";
 import {
@@ -42,8 +42,6 @@ export default function CarePlans() {
   const [message, setMessage] = useState("");
   const [status, setStatus] = useState("");
   const modal = useRef<HTMLDialogElement>(null);
-  const [showPresentation, setShowPresentation] = useState(false);
-  const presentation = useRef<HTMLDialogElement>(null);
   const draft = useRef<HTMLParagraphElement>(null);
   const plan = plans[selected];
   const text = "Hello Dr Jethwani, " + message + " Thank you.";
@@ -78,95 +76,70 @@ export default function CarePlans() {
     }
   }
 
-  function comparison(presenting: boolean) {
-    const Heading = presenting ? "h2" : "h1";
-    return (
-      <div className={s.wrap}>
-        <div className={s.intro}>
-          <div>
-            <div className={s.eyebrow}>Homeo Healthcare &nbsp; / &nbsp; Baner, Pune &amp; Online</div>
-            <Heading>Choose your personalised care plan</Heading>
-            <p>Fees are per person. Your doctor confirms the plan and fee before you pay.</p>
-          </div>
-          <div className={s.controls}>
-            {presenting ? (
-              <button className={s.outline} onClick={() => presentation.current?.close()}>
-                <X size={18} aria-hidden />Exit presentation
-              </button>
-            ) : <>
-              <a href="#plan-estimate" className={s.jump}>View estimate</a>
-              <button className={s.outline} onClick={() => {
-                setShowPresentation(true);
-                presentation.current?.showModal();
-              }}>
-                <Presentation size={18} aria-hidden />Present plans
-              </button>
-              <button className={s.primary} onClick={() => open("ask")}>
-                <MessageCircle size={18} aria-hidden />Ask the doctor
-              </button>
-            </>}
-          </div>
-        </div>
-        <div className={s.grid} role="group" aria-label="Care plans">
-          {order.map(id => {
-            const { icon: Icon, name, scope } = plans[id];
-            return (
-              <button key={id} className={s.choice} data-plan={id} aria-pressed={id === selected}
-                onClick={() => choose(id)}>
-                <span className={s.cardTop}>
-                  <span className={s.icon}><Icon size={23} strokeWidth={1.7} aria-hidden /></span>
-                  <span className={s.name}>{name}</span>
-                  <span className={s.tick} aria-hidden>{id === selected && <Check size={14} strokeWidth={3} />}</span>
-                </span>
-                <span className={s.scope}>{scope}</span>
-                <span className={s.cardBottom}>
-                  <strong>{money(fee(id))}</strong>
-                  <span className={s.duration}><CalendarDays size={16} aria-hidden />{duration(id)}</span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
-        <aside id={presenting ? undefined : "plan-estimate"} className={s.estimate} aria-label="Estimated care fee">
-          <div className={s.total} aria-live="polite" aria-atomic="true">
-            <b>{plan.name}</b>
-            <div><strong>{money(total)}</strong> · {duration(selected)}</div>
-            {list > total && <small><s>{money(list)}</s> &nbsp; You save {money(list - total)}</small>}
-          </div>
-          {"period" in plan ? (
-            <div className={s.fixed}>{plan.scope}<br />{plan.period} of wellness care</div>
-          ) : (
-            <div className={s.periods} role="group" aria-label="Clinical care period">
-              <span>Clinical care period</span>
-              <div>{periods.map(n =>
-                <button key={n} aria-pressed={weeks === n} onClick={() => setWeeks(n)}>{periodLabel(n)}</button>
-              )}</div>
-            </div>
-          )}
-          <div className={s.review}>
-            {presenting ? <b>Estimated care fee</b> : (
-              <button className={s.primary} onClick={() => open("review")}>
-                Request doctor review <ArrowRight size={17} aria-hidden />
-              </button>
-            )}
-            <small>Delivery to be confirmed · No payment now</small>
-          </div>
-        </aside>
-        <p className={s.note}>Organ system counts are a guide. Several symptoms can involve the same system.</p>
-      </div>
-    );
-  }
-
   return (
     <div className={s.store}>
       <section className={s.compare} id="care-pathways-pricing" aria-label="Compare care plans">
         <Image src="/store/wild-rose.webp" width={1200} height={800} alt="" className={s.art} loading="eager" fetchPriority="high" />
-        {comparison(false)}
+        <div className={s.wrap}>
+          <div className={s.intro}>
+            <div>
+              <div className={s.eyebrow}>Homeo Healthcare &nbsp; / &nbsp; Baner, Pune &amp; Online</div>
+              <h1>Choose your personalised care plan</h1>
+              <p>Fees are per person. Your doctor confirms the plan and fee before you pay.</p>
+            </div>
+            <div className={s.controls}>
+              <a href="#plan-estimate" className={s.jump}>View estimate</a>
+              <button className={s.primary} onClick={() => open("ask")}>
+                <MessageCircle size={18} aria-hidden />Ask the doctor
+              </button>
+            </div>
+          </div>
+          <div className={s.grid} role="group" aria-label="Care plans">
+            {order.map(id => {
+              const { icon: Icon, name, scope } = plans[id];
+              return (
+                <button key={id} className={s.choice} data-plan={id} aria-pressed={id === selected}
+                  onClick={() => choose(id)}>
+                  <span className={s.cardTop}>
+                    <span className={s.icon}><Icon size={23} strokeWidth={1.7} aria-hidden /></span>
+                    <span className={s.name}>{name}</span>
+                    <span className={s.tick} aria-hidden>{id === selected && <Check size={14} strokeWidth={3} />}</span>
+                  </span>
+                  <span className={s.scope}>{scope}</span>
+                  <span className={s.cardBottom}>
+                    <strong>{money(fee(id))}</strong>
+                    <span className={s.duration}><CalendarDays size={16} aria-hidden />{duration(id)}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <aside id="plan-estimate" className={s.estimate} aria-label="Estimated care fee">
+            <div className={s.total} aria-live="polite" aria-atomic="true">
+              <b>{plan.name}</b>
+              <div><strong>{money(total)}</strong> · {duration(selected)}</div>
+              {list > total && <small><s>{money(list)}</s> &nbsp; You save {money(list - total)}</small>}
+            </div>
+            {"period" in plan ? (
+              <div className={s.fixed}>{plan.scope}<br />{plan.period} of wellness care</div>
+            ) : (
+              <div className={s.periods} role="group" aria-label="Clinical care period">
+                <span>Clinical care period</span>
+                <div>{periods.map(n =>
+                  <button key={n} aria-pressed={weeks === n} onClick={() => setWeeks(n)}>{periodLabel(n)}</button>
+                )}</div>
+              </div>
+            )}
+            <div className={s.review}>
+              <button className={s.primary} onClick={() => open("review")}>
+                Request doctor review <ArrowRight size={17} aria-hidden />
+              </button>
+              <small>Delivery to be confirmed · No payment now</small>
+            </div>
+          </aside>
+          <p className={s.note}>Organ system counts are a guide. Several symptoms can involve the same system.</p>
+        </div>
       </section>
-      <dialog ref={presentation} className={s.presentation} aria-label="Present care plans"
-        onClose={() => setShowPresentation(false)} data-lenis-prevent="">
-        {showPresentation && comparison(true)}
-      </dialog>
       <section className={s.doctor}>
         <Image src="/images/dr_jethwani_profile.png" alt="Dr Narayan Jethwani" width={155} height={155} />
         <div><div className={s.eyebrow}>Your physician</div>
