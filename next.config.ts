@@ -121,6 +121,18 @@ const nextConfig: NextConfig = {
         source: "/:path*",
         headers: securityHeaders,
       },
+      // Allow microphone access only on the public homepage and Lucy's own
+      // same-origin document; the portal and all other routes keep the deny policy.
+      ...["www.homeo.healthcare", "homeo.healthcare"].flatMap((host) =>
+        ["/", "/lucy/:path*"].map((source) => ({
+          source,
+          has: [{ type: "host" as const, value: host.replace(/\./g, "\\.") }],
+          headers: [{
+            key: "Permissions-Policy",
+            value: "camera=(), microphone=(self), geolocation=(), payment=(), usb=()",
+          }],
+        }))
+      ),
     ];
   },
   webpack: (config, { isServer }) => {

@@ -2550,3 +2550,49 @@ body.dark .guide-card {
     background: rgba(16, 185, 129, 0.15);
     color: var(--emerald);
 }
+
+/* Public Lucy clinic guide only. Existing health intelligence workspaces are unchanged. */
+.clinic-guide-controls { display: none; }
+body.public-clinic-guide .clinic-guide-controls { display: grid; gap: 8px; padding: 10px 12px; border-bottom: 1px solid rgba(13,148,136,.14); background: rgba(13,148,136,.035); }
+body.public-clinic-guide .clinic-voice-controls { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; color: var(--text); font-size: .72rem; }
+body.public-clinic-guide #clinic-voice-status { color: var(--teal); font-weight: 700; margin-right: auto; }
+body.public-clinic-guide #clinic-voice-rate { background: var(--surface, transparent); color: var(--text); border: 1px solid rgba(13,148,136,.3); border-radius: 7px; padding: 3px 4px; font: inherit; }
+body.public-clinic-guide .clinic-actions { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 5px; }
+body.public-clinic-guide .clinic-actions a { text-align: center; font-size: .72rem; line-height: 1.2; text-decoration: none; font-weight: 700; color: #0d756b; background: rgba(13,148,136,.08); border: 1px solid rgba(13,148,136,.18); border-radius: 10px; padding: 8px 4px; min-height: 40px; display: flex; justify-content: center; align-items: center; }
+body.public-clinic-guide.dark-mode .clinic-actions a { color: #8be4d9; }
+body.public-clinic-guide .clinic-actions a:first-child { color: #fff; background: #087c72; }
+body.public-clinic-guide .clinic-actions a:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+body.public-clinic-guide .lucy-avatar { object-fit: cover; object-position: center 40%; }
+body.public-clinic-guide .lucy-header { gap: 8px; }
+body.public-clinic-guide .lucy-header-info { min-width: 58px; }
+body.public-clinic-guide .lucy-status { font-size: .72rem; }
+body.public-clinic-guide .avatar-ring.speaking ~ .lucy-avatar { animation: guide-speaking 1.35s ease-in-out infinite; }
+@keyframes guide-speaking { 0%,100% { transform: scale(1); } 50% { transform: scale(1.035); } }
+@media (prefers-reduced-motion: reduce) { body.public-clinic-guide .avatar-ring, body.public-clinic-guide .lucy-avatar { animation: none !important; transition: none !important; } }
+@media (max-width: 370px) { body.public-clinic-guide .clinic-actions { grid-template-columns: 1fr; } body.public-clinic-guide .clinic-actions a { min-height: 32px; } }
+
+
+/* Optional Muse-inspired face-view preview; speech state comes from real browser events. */
+.clinic-face-stage { display: none; }
+body.public-clinic-guide .clinic-face-stage:not([hidden]) {
+    display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center;
+    padding: 12px 10px; gap: 7px;
+    background: radial-gradient(ellipse at 50% 20%, rgba(99,208,188,.18), rgba(247,249,244,.85));
+    border-bottom: 1px solid rgba(13,148,136,.16); flex: 0 0 auto;
+}
+body.public-clinic-guide.dark-mode .clinic-face-stage:not([hidden]) { background: radial-gradient(ellipse at 50% 20%, #184b47, #132d37); }
+.clinic-face-art { width: min(162px, 46vw); aspect-ratio: 1; position: relative; }
+.clinic-face-art img { width: 100%; height: 100%; object-fit: cover; position: relative; z-index: 2; border: 3px solid rgba(255,255,255,.85); border-radius: 48%; box-shadow: 0 10px 25px rgba(13,76,70,.18); }
+.clinic-face-halo { position: absolute; z-index: 1; inset: -6px; border: 2px solid rgba(13,148,136,.35); border-radius: 48%; }
+.clinic-face-stage[data-state="listening"] .clinic-face-halo { border-color: #3bb7ef; animation: clinic-face-breathe 1.5s infinite ease-in-out; }
+.clinic-face-stage[data-state="thinking"] .clinic-face-halo { border-color: #ab87e6; animation: clinic-face-breathe 1.8s infinite ease-in-out; }
+.clinic-face-stage[data-state="speaking"] .clinic-face-art img { animation: clinic-face-breathe 1.4s infinite ease-in-out; }
+.clinic-face-caption { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; font-size: .73rem; text-align: center; color: var(--text); }
+.clinic-face-caption strong { font-size: .95rem; }
+.clinic-face-caption [role="status"] { font-weight: 700; color: var(--teal); }
+.clinic-face-caption small { flex-basis: 100%; opacity: .8; }
+#clinic-face-toggle { border: 1px solid rgba(13,148,136,.3); color: var(--text); background: transparent; font: inherit; border-radius: 7px; padding: 4px 7px; cursor: pointer; }
+#clinic-face-toggle[aria-expanded="true"] { background: rgba(13,148,136,.12); }
+@keyframes clinic-face-breathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.035); } }
+@media (prefers-reduced-motion: reduce) { .clinic-face-halo, .clinic-face-art img { animation: none !important; } }
+@media (max-height: 550px) { .clinic-face-art { width: 98px; } .clinic-face-stage:not([hidden]) { padding-block: 7px; } }
