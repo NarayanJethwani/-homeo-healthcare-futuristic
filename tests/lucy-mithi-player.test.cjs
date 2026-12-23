@@ -6,7 +6,7 @@ const root = path.resolve(__dirname, '..');
 const phrases = require('../scripts/lucy-ishita-phrases.json');
 const player = fs.readFileSync(path.join(root, 'public/lucy/voice/mithi-player.js'),'utf8');
 const app = fs.readFileSync(path.join(root, 'public/lucy/app.js'),'utf8');
-function make() {
+function make(audioVersion) {
   const audio = [], calls = [];
   const pack = Object.fromEntries(Object.entries(phrases).map(([lang,obj])=>[lang,
     Object.fromEntries(Object.entries(obj).map(([id,text])=>[text,'/lucy/voice/mithi/'+lang+'-'+id+'.mp3']))]));
@@ -17,7 +17,7 @@ function make() {
     removeAttribute() {}
     load() {}
   }
-  let window = {LUCY_MITHI_PACK:{voice:"Vaidehi",clips:pack},Audio};
+  let window = {LUCY_MITHI_PACK:{voice:"Vaidehi",clips:pack,audioVersion},Audio};
   Function('window',player)(window);
   return {p:window.LucyMithiPlayer,audio,calls,hooks:{onStart:()=>calls.push('start'),onEnd:()=>calls.push('end'),onError:()=>calls.push('error')}};
 }
@@ -80,6 +80,7 @@ test('rendered Vaidehi pack is complete and matches the 15 approved phrases',()=
   const window={}; Function('window',manifestRaw)(window);
   const pack=window.LUCY_MITHI_PACK;
   assert.equal(pack.voice,'Vaidehi');
+  assert.equal(pack.audioVersion,'2.6.4');
   assert.equal(pack.model,'Oomni/mithi-v2-flash');
   for(const [lang,fields] of Object.entries(phrases)) {
     assert.equal(Object.keys(pack.clips[lang]).length,5);
@@ -92,3 +93,25 @@ test('rendered Vaidehi pack is complete and matches the 15 approved phrases',()=
   }
 });
 function readFile(p){return fs.readFileSync(path.join(root,p),'utf8')}
+
+test('tuned clips are cache-busted and pitch-preserved; speed updates the entire reply',()=>{
+  const x=make('2.6.4');
+  assert(x.p.speak(phrases.mr.locations+'<br><br>'+phrases.mr.book,'mr',1,x.hooks));
+  assert.equal(x.audio[0].path,'/lucy/voice/mithi/mr-locations.mp3?v=2.6.4');
+  assert.equal(x.audio[0].preservesPitch,true);
+  x.p.setRate(0.85);
+  assert.equal(x.audio[0].playbackRate,0.85);
+  x.audio[0].onended();
+  assert.equal(x.audio[1].playbackRate,0.85);
+  assert.equal(x.audio[1].preservesPitch,true);
+  x.p.setRate(999); assert.equal(x.audio[1].playbackRate,1.2);
+  x.p.setRate(NaN); assert.equal(x.audio[1].playbackRate,1);
+});
+test('UI defaults to tuned natural pace and retains slow and brisk choices',()=>{
+  const html=readFile('public/lucy/index.html');
+  assert.match(html,/<option value="1" selected>Natural<\/option>/);
+  assert.match(html,/<option value="0.85">Slow<\/option>/);
+  assert.match(html,/<option value="1.12">Brisk<\/option>/);
+  assert.match(app,/let guideVoiceRate = 1;/);
+  assert.match(app,/LucyMithiPlayer\?\.setRate\(rate\)/);
+});

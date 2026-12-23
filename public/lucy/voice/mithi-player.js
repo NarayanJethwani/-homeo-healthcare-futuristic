@@ -4,6 +4,13 @@
     const pack = window.LUCY_MITHI_PACK?.clips || {};
     let playing = null;
     let generation = 0;
+    let playbackRate = 1;
+    const revisionSuffix = window.LUCY_MITHI_PACK?.audioVersion === '2.6.4' ? '?v=2.6.4' : '';
+
+    function setRate(rate) {
+        playbackRate = typeof rate === 'number' && Number.isFinite(rate) ? Math.max(0.75, Math.min(1.2, rate)) : 1;
+        if (playing) playing.playbackRate = playbackRate;
+    }
 
     function stop() {
         generation++;
@@ -36,6 +43,7 @@
         stop();
         const paths = pathsFor(text, lang);
         if (!paths.length || typeof window.Audio !== 'function') return false;
+        setRate(rate);
         const token = generation;
         let index = 0;
         let began = false;
@@ -54,9 +62,11 @@
                 hooks.onEnd?.();
                 return;
             }
-            const audio = new window.Audio(paths[index++]);
+            const audio = new window.Audio(paths[index++] + revisionSuffix);
             playing = audio;
-            audio.playbackRate = rate;
+            audio.preservesPitch = true;
+            if ('webkitPreservesPitch' in audio) audio.webkitPreservesPitch = true;
+            audio.playbackRate = playbackRate;
             audio.onplaying = () => {
                 if (token === generation && !began) {
                     began = true;
@@ -71,5 +81,5 @@
         return true;
     }
 
-    window.LucyMithiPlayer = { speak, stop, hasLanguage, voiceName: window.LUCY_MITHI_PACK?.voice || 'Mithi' };
+    window.LucyMithiPlayer = { speak, stop, setRate, hasLanguage, voiceName: window.LUCY_MITHI_PACK?.voice || 'Mithi' };
 })(window);

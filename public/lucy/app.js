@@ -1882,7 +1882,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const ttsBtn = document.getElementById('tts-toggle-btn');
     const rateSelector = document.getElementById('clinic-voice-rate');
     const voiceStatus = document.getElementById('clinic-voice-status');
-    let guideVoiceRate = 0.92;
+    let guideVoiceRate = 1;
     function setGuideFaceState(next) {
         if (!publicGuide) return;
         const stage = document.getElementById('clinic-face-stage');
@@ -1908,7 +1908,10 @@ document.addEventListener('DOMContentLoaded', () => {
     if (rateSelector) {
         rateSelector.addEventListener('change', () => {
             const rate = Number(rateSelector.value);
-            if ([0.82, 0.92, 1].includes(rate)) guideVoiceRate = rate;
+            if ([0.85, 1, 1.12].includes(rate)) {
+                guideVoiceRate = rate;
+                if (publicGuide) window.LucyMithiPlayer?.setRate(rate);
+            }
         });
     }
     function syncGuideVoiceUI() {

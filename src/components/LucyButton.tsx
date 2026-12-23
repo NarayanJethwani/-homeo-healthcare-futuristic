@@ -56,7 +56,7 @@ export default function LucyButton() {
     if (typeof window !== "undefined") {
       (window as any).openLucyTab = (tab: string) => {
         if (!hasOpened) {
-          setIframeSrc(`/lucy/index.html?embed=true&publicGuide=true&v=2.6.3&tab=${encodeURIComponent(tab)}`);
+          setIframeSrc(`/lucy/index.html?embed=true&publicGuide=true&v=2.6.4&tab=${encodeURIComponent(tab)}`);
           setHasOpened(true);
         } else {
           const iframe = document.getElementById('lucy-iframe') as HTMLIFrameElement;
@@ -77,7 +77,7 @@ export default function LucyButton() {
   // Open iframe on demand
   const handleToggle = () => {
     if (!hasOpened) {
-      setIframeSrc("/lucy/index.html?embed=true&publicGuide=true&v=2.6.3");
+      setIframeSrc("/lucy/index.html?embed=true&publicGuide=true&v=2.6.4");
       setHasOpened(true);
     }
     if (isOpen) {
