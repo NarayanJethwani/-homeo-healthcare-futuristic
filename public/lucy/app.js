@@ -248,12 +248,13 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function cancelSpeaking() {
+        if (publicGuide && window.LucyIshitaPlayer) window.LucyIshitaPlayer.stop();
         if ('speechSynthesis' in window) {
             window.speechSynthesis.onvoiceschanged = null;
             window.speechSynthesis.cancel();
-            avatarRing.classList.remove('speaking');
-            setGuideFaceState('ready');
         }
+        avatarRing.classList.remove('speaking');
+        setGuideFaceState('ready');
     }
 
     // Recalculate Vitality and Biological Age
@@ -1909,11 +1910,12 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!publicGuide) return;
         ttsBtn.setAttribute('aria-pressed', String(state.ttsEnabled));
         ttsBtn.setAttribute('aria-label', state.ttsEnabled ? 'Mute Lucy' : 'Listen to Lucy');
-        if (voiceStatus) voiceStatus.textContent = state.ttsEnabled ? 'Voice on' : 'Voice off';
+        const ishitaReady = !!window.LucyIshitaPlayer?.hasLanguage(state.lang);
+        if (voiceStatus) voiceStatus.textContent = state.ttsEnabled ? (ishitaReady ? 'Voice on · Ishita' : 'Voice on') : (ishitaReady ? 'Voice off · Ishita' : 'Voice off');
         ttsBtn.classList.toggle('active', state.ttsEnabled);
         ttsBtn.innerHTML = state.ttsEnabled ? '<i class="fa-solid fa-volume-high"></i>' : '<i class="fa-solid fa-volume-xmark"></i>';
-        if (!('speechSynthesis' in window)) {
-            ttsBtn.disabled = true;
+        ttsBtn.disabled = !ishitaReady && !('speechSynthesis' in window);
+        if (ttsBtn.disabled) {
             if (voiceStatus) voiceStatus.textContent = 'Text only';
         }
     }
@@ -2144,11 +2146,31 @@ document.addEventListener('DOMContentLoaded', () => {
         );
     }
 
-    function speakText(text, onStartCallback) {
-        if (!('speechSynthesis' in window)) return;
+    function speakText(text, onStartCallback, useBrowserOnly = false) {
         if (!state.ttsEnabled) return;
 
-        // Cancel current speak
+        // Static, first-party audio only. No visitor text is sent to Sarvam.
+        if (publicGuide && !useBrowserOnly && window.LucyIshitaPlayer) {
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.onvoiceschanged = null;
+                window.speechSynthesis.cancel();
+            }
+            if (window.LucyIshitaPlayer.speak(text, state.lang, guideVoiceRate, {
+                onStart() {
+                    avatarRing.classList.add('speaking');
+                    setGuideFaceState('speaking');
+                    if (onStartCallback) onStartCallback();
+                },
+                onEnd() {
+                    avatarRing.classList.remove('speaking');
+                    setGuideFaceState('ready');
+                },
+                onError() { if (state.ttsEnabled) speakText(text, onStartCallback, true); }
+            })) return;
+        }
+        if (!('speechSynthesis' in window)) return;
+
+        // Cancel current browser speech
         window.speechSynthesis.cancel();
 
         // Strip HTML tags for speaking
