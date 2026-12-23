@@ -10,6 +10,11 @@ document.addEventListener('DOMContentLoaded', () => {
     if (isEmbed) {
         document.body.classList.add('embed-mode');
     }
+    // Only the public site's launcher opts into the clinic guide.
+    const publicGuide = isEmbed && urlParams.get('publicGuide') === 'true';
+    if (publicGuide) {
+        document.body.classList.add('public-clinic-guide');
+    }
 
     const initialTab = urlParams.get('tab');
     if (initialTab) {
@@ -73,6 +78,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Helper to generate WhatsApp URL with assessment details
     function getWhatsAppLink(basePurpose = "book a consultation") {
+        if (publicGuide) {
+            // Scheduling only: never attach visitor health scores or clinical details.
+            const message = "Hello Dr Jethwani, I'd like to request an appointment. Could you share the available slots? Thank you.";
+            return `https://wa.me/918446056789?text=${encodeURIComponent(message)}`;
+        }
         let waMsg = `Hi Dr. Narayan Jethwani,\n\nI have completed my health assessments on the Homeo Healthcare portal. Here is my current status:\n`;
         
         const PATH = [
@@ -238,10 +248,13 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function cancelSpeaking() {
+        if (publicGuide && window.LucyMithiPlayer) window.LucyMithiPlayer.stop();
         if ('speechSynthesis' in window) {
+            window.speechSynthesis.onvoiceschanged = null;
             window.speechSynthesis.cancel();
-            avatarRing.classList.remove('speaking');
         }
+        avatarRing.classList.remove('speaking');
+        setGuideFaceState('ready');
     }
 
     // Recalculate Vitality and Biological Age
@@ -616,6 +629,11 @@ document.addEventListener('DOMContentLoaded', () => {
         
         if (langSelect) langSelect.value = newLang;
         if (langSelectChat) langSelectChat.value = newLang;
+        if (publicGuide && CLINIC_GUIDE_COPY[newLang]) {
+            cancelSpeaking();
+            appendLucyMessage(CLINIC_GUIDE_COPY[newLang].welcome, false);
+            return;
+        }
         
         // Auto greet in chosen language
         let greeting = "";
@@ -1376,6 +1394,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (materiaInput) {
             materiaInput.placeholder = dict.materia_search_placeholder;
         }
+        if (publicGuide) updateClinicGuideLabels();
     }
 
 
@@ -1400,6 +1419,11 @@ document.addEventListener('DOMContentLoaded', () => {
         const isVoice = lastInputWasVoice;
         lastInputWasVoice = false;
 
+        // Public clinic answers never need a queued send or external model.
+        if (publicGuide) {
+            generateLucyResponse(text, isVoice);
+            return;
+        }
         // Trigger Lucy Thinking & Response
         showTyping(true);
         setTimeout(() => {
@@ -1448,7 +1472,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const waUrl = getWhatsAppLink("book a consultation");
                 whatsappBtnHTML = `
                     <div class="chat-cta-container" style="margin-top: 12px; margin-bottom: 4px;">
-                        <a href="${waUrl}" target="_blank" class="chat-whatsapp-btn" style="
+                        <a href="${waUrl}" target="_blank" rel="noopener noreferrer" class="chat-whatsapp-btn" style="
                             display: inline-flex;
                             align-items: center;
                             gap: 8px;
@@ -1491,9 +1515,11 @@ document.addEventListener('DOMContentLoaded', () => {
     function showTyping(show) {
         if (show) {
             typingIndicator.classList.remove('hidden');
+            setGuideFaceState('thinking');
             scrollToBottom();
         } else {
             typingIndicator.classList.add('hidden');
+            setGuideFaceState('ready');
         }
     }
 
@@ -1617,6 +1643,46 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     };
 
+    // Clinic facts are deterministic and remain available when the AI provider is offline.
+    const CLINIC_GUIDE_COPY = {
+        en: {
+            locations: "Homeo Healthcare: Office 404, 4th Floor, Pyramid Axis, Baner Road, behind Croma. Ramkrishna Homeopathic Consultancy: Shop 2, Seema Park, Baner Road, opposite Savata Mali Temple.",
+            book: "You can request an in-person or online appointment. The clinic will confirm availability. No payment is taken here.",
+            plans: "You can compare care plans and fees on the Care Plans page. Your physician confirms the appropriate plan and final fee.",
+            offline: "I can help with clinic directions, appointments and care plans. Please consult a qualified clinician for personal health questions; do not share medical reports or patient details here.",
+            welcome: "Hi, I’m Lucy, Homeo Healthcare’s AI clinic guide. I can help you find directions, compare care plans, or request an appointment.",
+            actions: ["Book appointment", "View care plans", "Find clinic"]
+        },
+        hi: {
+            locations: "होमियो हेल्थकेयर: पिरामिड एक्सिस, कार्यालय 404, चौथी मंज़िल, क्रोमा के पीछे, बाणेर रोड। रामकृष्ण होमियोपैथिक कंसल्टेंसी: दुकान 2, सीमा पार्क, सावता माली मंदिर के सामने, बाणेर रोड।",
+            book: "आप क्लिनिक या ऑनलाइन परामर्श का अनुरोध कर सकते हैं। समय की पुष्टि क्लिनिक करेगा।",
+            plans: "केयर प्लान और शुल्क वेबसाइट पर देखें। अंतिम योजना और शुल्क डॉक्टर तय करेंगे।",
+            offline: "मैं क्लिनिक का पता, अपॉइंटमेंट और केयर प्लान खोजने में मदद कर सकती हूँ। व्यक्तिगत स्वास्थ्य प्रश्नों के लिए डॉक्टर से संपर्क करें और यहाँ मेडिकल रिपोर्ट या निजी विवरण न भेजें।",
+            welcome: "नमस्ते! मैं लूसी हूँ, होमियो हेल्थकेयर की एआई क्लिनिक गाइड। मैं पते, अपॉइंटमेंट और केयर प्लान खोजने में आपकी मदद कर सकती हूँ।",
+            actions: ["अपॉइंटमेंट", "केयर प्लान", "क्लिनिक का पता"]
+        },
+        mr: {
+            locations: "होमिओ हेल्थकेअर: पिरॅमिड ॲक्सिस, कार्यालय 404, चौथा मजला, क्रोमाच्या मागे, बाणेर रोड. रामकृष्ण होमिओपॅथिक कन्सल्टन्सी: दुकान 2, सीमा पार्क, सावता माळी मंदिरासमोर, बाणेर रोड.",
+            book: "तुम्ही क्लिनिकमध्ये किंवा ऑनलाइन भेटीची विनंती करू शकता. उपलब्ध वेळ क्लिनिक निश्चित करेल.",
+            plans: "केअर प्लॅन आणि शुल्क वेबसाइटवर पाहता येतील. योग्य योजना आणि अंतिम शुल्क डॉक्टर निश्चित करतील.",
+            offline: "क्लिनिकचा पत्ता, भेटीची विनंती आणि केअर प्लॅन यासाठी मी मदत करू शकते. वैयक्तिक आरोग्य प्रश्नांसाठी डॉक्टरांचा सल्ला घ्या; येथे वैद्यकीय अहवाल किंवा खाजगी माहिती पाठवू नका.",
+            welcome: "नमस्कार! मी लुसी, होमिओ हेल्थकेअरची एआय क्लिनिक मार्गदर्शिका. मी पत्ता, भेटीची वेळ आणि केअर प्लॅन शोधण्यात मदत करू शकते.",
+            actions: ["भेटीची विनंती", "केअर प्लॅन", "क्लिनिकचा पत्ता"]
+        }
+    };
+
+    function getClinicGuideReply(input) {
+        const copy = CLINIC_GUIDE_COPY[state.lang] || CLINIC_GUIDE_COPY.en;
+        const location = /\b(address(?:es)?|locations?|directions?|baner|pyramid|seema|parking)\b|पता|लोकेशन|पत्ता|बाणेर/i.test(input) || /\b(where|map)\b.*\b(clinic|homeo healthcare|practice)\b/i.test(input);
+        const booking = /\b(appointments?|consultation|whatsapp)\b|अपॉइंटमेंट|भेट/i.test(input) || /\b(book|schedule|timings?|hours)\b.*\b(clinic|doctor|dr\.?|visit|online)\b/i.test(input);
+        const plans = /\b(fees?|prices?|costs?|care plans?|payment)\b|शुल्क|फीस|केअर प्लॅन/i.test(input);
+        const parts = [];
+        if (location) parts.push(copy.locations, '<a href="/contact-us" target="_blank" rel="noopener noreferrer">Clinic directions</a>');
+        if (booking) parts.push(copy.book, '<a href="/#booking" target="_blank" rel="noopener noreferrer">Request appointment</a>');
+        if (plans) parts.push(copy.plans, '<a href="/store" target="_blank" rel="noopener noreferrer">View care plans</a>');
+        return parts.join('<br><br>');
+    }
+
     // Lucy AI Response Generator
     function generateLucyResponse(inputText, isVoice = false) {
         // 1. Safety Filter first
@@ -1662,6 +1728,17 @@ document.addEventListener('DOMContentLoaded', () => {
         } else if (/ನಮಸ್ತೆ|ಹೇಗೆ|ಸಹಾಯ/.test(inputText)) {
             state.lang = 'kn';
             langSelect.value = 'kn';
+        }
+
+        // Handle clinic-specific intents before broad keyword rules or network calls.
+        if (publicGuide) {
+            updateClinicGuideLabels();
+            const clinicReply = getClinicGuideReply(inputText);
+            const copy = CLINIC_GUIDE_COPY[state.lang] || CLINIC_GUIDE_COPY.en;
+            const greeting = /^(hi|hello|hey|good morning|good evening|नमस्ते|नमस्कार)[!.\s]*$/i.test(inputText.trim());
+            // Public guide never routes visitor free text to a model or legacy patient tools.
+            appendLucyMessage(clinicReply || (greeting ? copy.welcome : copy.offline), false);
+            return;
         }
 
         // 3. Dialogue Routers
@@ -1717,11 +1794,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // 4. REST request to consult Gemini AI via Next.js Vercel API
         const xhr = new XMLHttpRequest();
-        const apiBase = (window.location.hostname !== "portal.homeo.healthcare")
+        // The public project also exposes this route. Same-origin avoids the
+        // unnecessary dependency on a cross-origin portal request.
+        const apiBase = (!publicGuide && window.location.hostname !== "portal.homeo.healthcare")
             ? "https://portal.homeo.healthcare"
             : "";
         xhr.open("POST", apiBase + "/api/consult-ai", true);
         xhr.setRequestHeader("Content-Type", "application/json");
+        xhr.timeout = publicGuide ? 16000 : 0;
 
         xhr.onload = function() {
             let reply = "";
@@ -1729,20 +1809,21 @@ document.addEventListener('DOMContentLoaded', () => {
             if (xhr.status === 200) {
                 try {
                     const res = JSON.parse(xhr.responseText);
-                    reply = res.response || "No response received.";
+                    reply = res.response || (publicGuide ? getOfflineFallback() : "No response received.");
                 } catch(e) {
                     reply = "Error parsing response from the clinical AI service.";
                 }
             } else {
-                reply = "Failed to connect to the clinical AI service. Serving offline fallback:<br><br>" + getOfflineFallback();
+                reply = publicGuide ? getOfflineFallback() : "Failed to connect to the clinical AI service. Serving offline fallback:<br><br>" + getOfflineFallback();
                 isDisclaimerNeeded = false;
             }
 
             appendLucyMessage(formatMarkdown(reply), isDisclaimerNeeded);
         };
 
-        xhr.onerror = function() {
-            const fallback = "A network error occurred while connecting to the clinical AI. Serving offline fallback:<br><br>" + getOfflineFallback();
+        xhr.onerror = xhr.ontimeout = function() {
+            const fallback = publicGuide ? getOfflineFallback() :
+                "A network error occurred while connecting to the clinical AI. Serving offline fallback:<br><br>" + getOfflineFallback();
             appendLucyMessage(fallback, false);
         };
 
@@ -1754,12 +1835,16 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function getOfflineFallback() {
+        if (publicGuide) {
+            const copy = CLINIC_GUIDE_COPY[state.lang] || CLINIC_GUIDE_COPY.en;
+            return copy.offline;
+        }
         return "I understand you are asking about health. To provide the best help, you can use the quick chips below or select a tab on the dashboard to take a **Vitality Assessment**, map your **Symptoms**, or upload a **Health Report** for interpretation.";
     }
 
     function formatMarkdown(str) {
         if (!str) return "";
-        return str
+        return (publicGuide ? escapeHTML(String(str)) : str)
             .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
             .replace(/\*(.*?)\*/g, '<em>$1</em>')
             .replace(/`([^`]+)`/g, '<code>$1</code>')
@@ -1795,6 +1880,62 @@ document.addEventListener('DOMContentLoaded', () => {
     // Text-To-Speech (TTS)
     // ---------------------------------------------------------
     const ttsBtn = document.getElementById('tts-toggle-btn');
+    const rateSelector = document.getElementById('clinic-voice-rate');
+    const voiceStatus = document.getElementById('clinic-voice-status');
+    let guideVoiceRate = 1;
+    function setGuideFaceState(next) {
+        if (!publicGuide) return;
+        const stage = document.getElementById('clinic-face-stage');
+        const status = document.getElementById('clinic-face-state');
+        if (!stage || !status) return;
+        const labels = {
+            en: {ready:'Ready', listening:'Listening', thinking:'Thinking', speaking:'Speaking'},
+            hi: {ready:'तैयार', listening:'सुन रही हूँ', thinking:'सोच रही हूँ', speaking:'बोल रही हूँ'},
+            mr: {ready:'तयार', listening:'ऐकत आहे', thinking:'विचार करत आहे', speaking:'बोलत आहे'}
+        };
+        stage.dataset.state = next;
+        status.textContent = (labels[state.lang] || labels.en)[next] || labels.en.ready;
+    }
+    const faceToggle = document.getElementById('clinic-face-toggle');
+    if (faceToggle) faceToggle.addEventListener('click', () => {
+        if (!publicGuide) return;
+        const stage = document.getElementById('clinic-face-stage');
+        if (!stage) return;
+        stage.hidden = !stage.hidden;
+        faceToggle.setAttribute('aria-expanded', String(!stage.hidden));
+        faceToggle.textContent = stage.hidden ? 'Face view' : 'Text view';
+    });
+    if (rateSelector) {
+        rateSelector.addEventListener('change', () => {
+            const rate = Number(rateSelector.value);
+            if ([0.85, 1, 1.12].includes(rate)) {
+                guideVoiceRate = rate;
+                if (publicGuide) window.LucyMithiPlayer?.setRate(rate);
+            }
+        });
+    }
+    function syncGuideVoiceUI() {
+        if (!publicGuide) return;
+        ttsBtn.setAttribute('aria-pressed', String(state.ttsEnabled));
+        ttsBtn.setAttribute('aria-label', state.ttsEnabled ? 'Mute Lucy' : 'Listen to Lucy');
+        const mithiReady = !!window.LucyMithiPlayer?.hasLanguage(state.lang);
+        const label = mithiReady ? ' · ' + window.LucyMithiPlayer.voiceName : '';
+        if (voiceStatus) voiceStatus.textContent = (state.ttsEnabled ? 'Voice on' : 'Voice off') + label;
+        ttsBtn.classList.toggle('active', state.ttsEnabled);
+        ttsBtn.innerHTML = state.ttsEnabled ? '<i class="fa-solid fa-volume-high"></i>' : '<i class="fa-solid fa-volume-xmark"></i>';
+        ttsBtn.disabled = !mithiReady && !('speechSynthesis' in window);
+        if (ttsBtn.disabled) {
+            if (voiceStatus) voiceStatus.textContent = 'Text only';
+        }
+    }
+    function updateClinicGuideLabels() {
+        if (!publicGuide) return;
+        const copy = CLINIC_GUIDE_COPY[state.lang] || CLINIC_GUIDE_COPY.en;
+        document.querySelectorAll('[data-clinic-action]').forEach((link, i) => {
+            if (copy.actions[i]) link.textContent = copy.actions[i];
+        });
+        syncGuideVoiceUI();
+    }
     ttsBtn.addEventListener('click', () => {
         state.ttsEnabled = !state.ttsEnabled;
         if (state.ttsEnabled) {
@@ -1803,7 +1944,11 @@ document.addEventListener('DOMContentLoaded', () => {
         } else {
             ttsBtn.classList.remove('active');
             ttsBtn.innerHTML = '<i class="fa-solid fa-volume-xmark"></i>';
-            window.speechSynthesis.cancel(); // Stop talking
+            cancelSpeaking();
+        }
+        syncGuideVoiceUI();
+        if (publicGuide && state.ttsEnabled) {
+            speakText((CLINIC_GUIDE_COPY[state.lang] || CLINIC_GUIDE_COPY.en).welcome);
         }
         saveState();
     });
@@ -2002,7 +2147,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const voices = window.speechSynthesis.getVoices();
         if (voices.length === 0) return true; // Asynchronous fallback
         const langMap = {
-            hi: 'hi-IN', mr: 'mr-IN', gu: 'gu-IN', bn: 'bn-IN', te: 'te-IN', ta: 'ta-IN', kn: 'kn-IN', en: 'en-US'
+            hi: 'hi-IN', mr: 'mr-IN', gu: 'gu-IN', bn: 'bn-IN', te: 'te-IN', ta: 'ta-IN', kn: 'kn-IN', en: publicGuide ? 'en-IN' : 'en-US'
         };
         const activeLangTag = (langMap[lang] || 'en-US').toLowerCase();
         return voices.some(v => 
@@ -2011,11 +2156,36 @@ document.addEventListener('DOMContentLoaded', () => {
         );
     }
 
-    function speakText(text, onStartCallback) {
-        if (!('speechSynthesis' in window)) return;
+    function speakText(text, onStartCallback, useBrowserOnly = false) {
         if (!state.ttsEnabled) return;
 
-        // Cancel current speak
+        // Static, first-party audio only. No visitor text is sent to an external model.
+        if (publicGuide && !useBrowserOnly && window.LucyMithiPlayer) {
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.onvoiceschanged = null;
+                window.speechSynthesis.cancel();
+            }
+            if (window.LucyMithiPlayer.speak(text, state.lang, guideVoiceRate, {
+                onStart() {
+                    if (voiceStatus && state.ttsEnabled) voiceStatus.textContent = 'Voice on · ' + window.LucyMithiPlayer.voiceName;
+                    avatarRing.classList.add('speaking');
+                    setGuideFaceState('speaking');
+                    if (onStartCallback) onStartCallback();
+                },
+                onEnd() {
+                    avatarRing.classList.remove('speaking');
+                    setGuideFaceState('ready');
+                },
+                onError() {
+                    if (voiceStatus && state.ttsEnabled) voiceStatus.textContent = 'Voice on · Device';
+                    if (state.ttsEnabled) speakText(text, onStartCallback, true);
+                }
+            })) return;
+            if (voiceStatus && state.ttsEnabled) voiceStatus.textContent = 'Voice on · Device';
+        }
+        if (!('speechSynthesis' in window)) return;
+
+        // Cancel current browser speech
         window.speechSynthesis.cancel();
 
         // Strip HTML tags for speaking
@@ -2025,14 +2195,17 @@ document.addEventListener('DOMContentLoaded', () => {
         const utterance = new SpeechSynthesisUtterance(phoneticText);
         
         const langMap = {
-            hi: 'hi-IN', mr: 'mr-IN', gu: 'gu-IN', bn: 'bn-IN', te: 'te-IN', ta: 'ta-IN', kn: 'kn-IN', en: 'en-US'
+            hi: 'hi-IN', mr: 'mr-IN', gu: 'gu-IN', bn: 'bn-IN', te: 'te-IN', ta: 'ta-IN', kn: 'kn-IN', en: publicGuide ? 'en-IN' : 'en-US'
         };
         const activeLangTag = langMap[state.lang] || 'en-US';
         utterance.lang = activeLangTag;
 
         const speakWithVoice = () => {
+            if (!state.ttsEnabled) return;
+            window.speechSynthesis.onvoiceschanged = null;
             const voices = window.speechSynthesis.getVoices();
-            let voice = voices.find(v => v.lang.toLowerCase().replace('_', '-').startsWith(activeLangTag.toLowerCase()));
+            const localeVoices = voices.filter(v => v.lang.toLowerCase().replace('_', '-').startsWith(activeLangTag.toLowerCase()));
+            let voice = (publicGuide ? localeVoices.find(v => /natural|enhanced|premium|neural/i.test(v.name)) : undefined) || localeVoices[0];
             if (!voice) {
                 voice = voices.find(v => v.lang.toLowerCase().startsWith(state.lang));
             }
@@ -2055,16 +2228,20 @@ document.addEventListener('DOMContentLoaded', () => {
                 utterance.voice = voice;
             }
             
-            utterance.rate = 0.95;
+            utterance.rate = publicGuide ? guideVoiceRate : 0.95;
+            utterance.pitch = 1.0;
             utterance.onstart = () => {
                 avatarRing.classList.add('speaking');
+                setGuideFaceState('speaking');
                 if (onStartCallback) onStartCallback();
             };
             utterance.onend = () => {
                 avatarRing.classList.remove('speaking');
+                setGuideFaceState('ready');
             };
             utterance.onerror = (err) => {
                 avatarRing.classList.remove('speaking');
+                setGuideFaceState('ready');
                 console.error("SpeechSynthesis Error:", err);
             };
 
@@ -2097,15 +2274,22 @@ document.addEventListener('DOMContentLoaded', () => {
     if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
         const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
         recognition = new SpeechRecognition();
+        if (publicGuide) {
+            // Do not send microphone audio to a remote recognition service.
+            if ('processLocally' in recognition) recognition.processLocally = true;
+            else recognition = null;
+        }
+        if (recognition) {
         recognition.continuous = false;
         recognition.interimResults = false;
         const sttLangMap = {
             hi: 'hi-IN', mr: 'mr-IN', gu: 'gu-IN', bn: 'bn-IN', te: 'te-IN', ta: 'ta-IN', kn: 'kn-IN'
         };
-        recognition.lang = sttLangMap[state.lang] || 'en-US';
+        recognition.lang = sttLangMap[state.lang] || (publicGuide ? 'en-IN' : 'en-US');
 
         recognition.onstart = () => {
             isListening = true;
+            setGuideFaceState('listening');
             micBtn.classList.add('active-mic');
             voiceWaveContainer.classList.remove('hidden');
         };
@@ -2114,6 +2298,10 @@ document.addEventListener('DOMContentLoaded', () => {
             const transcript = event.results[0][0].transcript;
             chatInput.value = transcript;
             lastInputWasVoice = true;
+            if (publicGuide) {
+                chatInput.focus();
+                return; // Review or edit the transcript, then explicitly press Send.
+            }
             setTimeout(() => {
                 handleSendMessage();
             }, 600);
@@ -2122,6 +2310,10 @@ document.addEventListener('DOMContentLoaded', () => {
         recognition.onerror = (event) => {
             console.error("Speech Recognition Error:", event.error);
             stopListening();
+            if (publicGuide) {
+                if (event.error !== 'aborted') appendLucyMessage('On-device voice input is unavailable. Please type your clinic question instead.', false, false, false);
+                return;
+            }
             
             const lang = state.lang || 'en';
             const micErrorSpokenAlerts = {
@@ -2204,12 +2396,21 @@ document.addEventListener('DOMContentLoaded', () => {
         recognition.onend = () => {
             stopListening();
         };
-    } else {
-        micBtn.style.display = 'none'; // Hide mic if not supported
+        }
+    }
+    if (!recognition) {
+        micBtn.style.display = 'none'; // Local speech recognition (public) or general support unavailable.
+    }
+    if (publicGuide) {
+        window.addEventListener('pagehide', () => {
+            if (recognition) recognition.abort();
+            cancelSpeaking();
+        });
     }
 
     function stopListening() {
         isListening = false;
+        setGuideFaceState('ready');
         micBtn.classList.remove('active-mic');
         voiceWaveContainer.classList.add('hidden');
         if (recognition) recognition.stop();
@@ -2222,14 +2423,16 @@ document.addEventListener('DOMContentLoaded', () => {
         } else {
             // Cancel speech synthesis if Lucy is currently speaking
             if ('speechSynthesis' in window) {
-                window.speechSynthesis.cancel();
+                cancelSpeaking();
             }
             // Set lang context
             const sttLangMap = {
                 hi: 'hi-IN', mr: 'mr-IN', gu: 'gu-IN', bn: 'bn-IN', te: 'te-IN', ta: 'ta-IN', kn: 'kn-IN'
             };
-            recognition.lang = sttLangMap[state.lang] || 'en-US';
-            recognition.start();
+            recognition.lang = sttLangMap[state.lang] || (publicGuide ? 'en-IN' : 'en-US');
+            try { recognition.start(); } catch (_) {
+                appendLucyMessage("Voice input could not start. You can still type a message.", false, false, false);
+            }
         }
     });
 
@@ -2262,7 +2465,9 @@ document.addEventListener('DOMContentLoaded', () => {
             appendUserMessage("Explain Homeopathy Principle");
             showTyping(true);
             setTimeout(() => {
-                appendLucyMessage(`Homeopathic treatment focuses on <strong>Individualization</strong> and the <strong>Law of Similars</strong>. Remedies work by stimulating the Vital Force to trigger deep constitutional recovery.`, true);
+                appendLucyMessage(publicGuide
+                    ? "Homeopathy is a healthcare approach based on individualization, the law of similars and serial dilution. Clinical evidence does not establish it as an effective treatment for specific conditions. Do not replace evidence-based medical care or stop prescribed medicines."
+                    : `Homeopathic treatment focuses on <strong>Individualization</strong> and the <strong>Law of Similars</strong>. Remedies work by stimulating the Vital Force to trigger deep constitutional recovery.`, true);
             }, 1000);
         }
     });
@@ -3489,6 +3694,18 @@ Note: Treatment recommendations should be confirmed by a qualified homeopathic p
     // ---------------------------------------------------------
     loadState();
     updateUILocalization();
+    if (publicGuide) {
+        // Voice is opt-in for this visit; no surprise audio on a public clinic site.
+        state.ttsEnabled = false;
+        syncGuideVoiceUI();
+        updateClinicGuideLabels();
+        const image = document.getElementById('lucy-avatar-img');
+        if (image) image.src = 'assets/lucy_guide.webp';
+        const greeting = document.querySelector('#chat-thread-container .lucy-msg .msg-content');
+        if (greeting) greeting.textContent = (CLINIC_GUIDE_COPY[state.lang] || CLINIC_GUIDE_COPY.en).welcome;
+        const status = document.querySelector('.lucy-status');
+        if (status) status.textContent = 'AI clinic guide';
+    }
     
     // Initial welcome logic with browser autoplay compatibility
     let welcomeSpoken = false;
@@ -3523,14 +3740,12 @@ Note: Treatment recommendations should be confirmed by a qualified homeopathic p
         }, 2000);
     }
 
-    // Try to speak after a delay (works if browser allows autoplay or user already interacted)
-    setTimeout(() => {
-        speakWelcome();
-    }, 1000);
-
-    // Fallback: Speak on the very first click or keypress inside the chat box iframe
-    document.body.addEventListener('click', speakWelcome);
-    document.body.addEventListener('keydown', speakWelcome);
+    // Keep the old welcome behavior outside the public clinic guide.
+    if (!publicGuide) {
+        setTimeout(speakWelcome, 1000);
+        document.body.addEventListener('click', speakWelcome);
+        document.body.addEventListener('keydown', speakWelcome);
+    }
 
 });
 

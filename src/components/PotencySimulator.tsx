@@ -19,40 +19,40 @@ const potencies: PotencyDetail[] = [
     label: "6C",
     name: "Low Dilution (Decimal/Centesimal)",
     ratio: "10⁻¹² (1 in 1 Trillion)",
-    affinity: "Physical Tissues & Dermal Matrix",
-    desc: "Targeted directly at localized physical tissues and acute organ responses. Best suited for immediate physical support such as skin flares, localized joint pain, and acute indigestion.",
+    affinity: "6 centesimal dilution steps",
+    desc: "Six sequential 1:100 dilution steps. This is an illustrative preparation scale, not a measure of clinical effectiveness.",
     color: "#14B8A6", // Mint
   },
   {
     label: "30C",
     name: "Medium Dilution",
     ratio: "10⁻⁶⁰ (Beyond Avogadro's Limit)",
-    affinity: "Physiological Pathways & Immune Regulation",
-    desc: "Acts on functional physiological pathways, cellular communications, and immune loops. Used to regulate systemic functions, respiratory allergies, and circadian endocrine rhythms.",
+    affinity: "30 centesimal dilution steps",
+    desc: "Thirty sequential 1:100 dilution steps. At this nominal dilution, original substance molecules are not expected in a typical preparation.",
     color: "#06B6D4", // Aqua
   },
   {
     label: "200C",
     name: "High Dilution",
-    ratio: "10⁻⁴⁰⁰ (Subtle Energetic Signature)",
-    affinity: "Neuro-Emotional Axis & Vital Force",
-    desc: "Reaches the deep neurological and emotional levels. Prescribed to balance chronic stress, psychosomatic manifestations, systemic anxiety, and long-standing emotional blockages.",
+    ratio: "10⁻⁴⁰⁰ (nominal)",
+    affinity: "200 centesimal dilution steps",
+    desc: "Two hundred centesimal dilution steps. The animation depicts an abstract preparation process, not a proven biological pathway.",
     color: "#A855F7", // Lavender
   },
   {
     label: "1M",
     name: "Very High Potency",
-    ratio: "10⁻²⁰⁰⁰ (Bio-Resonant Wavefront)",
-    affinity: "Constitutional Core & Miasmatic Clearing",
-    desc: "Sends subtle, deep-acting resonant wave frequencies to realign the constitutional foundation. Clears chronic, long-standing hereditary conditions and sets the entire system in equilibrium.",
+    ratio: "10⁻²⁰⁰⁰ (nominal)",
+    affinity: "1,000 centesimal dilution steps",
+    desc: "In homeopathic notation, 1M denotes a 1000C potency. Greater dilution is not evidence of greater benefit or of genetic or constitutional effects.",
     color: "#0EA5E9", // Sky Blue
   },
   {
     label: "LM1",
     name: "Fifty-Millesimal Potency (Q)",
     ratio: "1:50,000 (Dynamic Succussion)",
-    affinity: "Epigenetic Blueprint & Cellular Recovery",
-    desc: "A highly advanced, dynamic potency prepared in 1:50,000 steps. Designed to trigger profound cellular memory regeneration and heal genetic patterns smoothly without clinical aggravations.",
+    affinity: "Fifty-millesimal scale",
+    desc: "LM is a separate homeopathic preparation scale. It does not demonstrate cellular regeneration or changes to inherited traits.",
     color: "#EC4899", // Coral Pink
   },
 ];
@@ -401,7 +401,7 @@ export default function PotencySimulator() {
             <div className="flex items-center justify-center w-8 h-8 rounded-xl bg-slate-900/5 text-slate-800">
               <Sliders className="w-4 h-4" />
             </div>
-            <span className="text-[10px] font-bold text-slate-800 uppercase tracking-widest">Interactive Simulator</span>
+            <span className="text-[10px] font-bold text-slate-800 uppercase tracking-widest">Educational Dilution Visualizer</span>
           </div>
 
           <AnimatePresence mode="wait">
@@ -434,7 +434,7 @@ export default function PotencySimulator() {
                   <span className="font-mono font-bold text-slate-800">{activePotency.ratio}</span>
                 </div>
                 <div>
-                  <span className="block text-[10px] text-slate-700 font-bold uppercase tracking-wide">Affinity Zone</span>
+                  <span className="block text-[10px] text-slate-700 font-bold uppercase tracking-wide">Preparation scale</span>
                   <span className="font-bold text-slate-800">{activePotency.affinity}</span>
                 </div>
               </div>
@@ -442,10 +442,11 @@ export default function PotencySimulator() {
               <p className="text-xs text-slate-700 font-semibold leading-relaxed">
                 {activePotency.desc}
               </p>
+              <p className="text-xs text-slate-700 leading-relaxed">This conceptual animation does not simulate clinical effects. Reliable evidence has not established homeopathy as effective for specific health conditions. See <a className="underline" href="https://www.nccih.nih.gov/health/homeopathy" target="_blank" rel="noopener noreferrer">NCCIH’s evidence summary</a>.</p>
 
               <div className="pt-2 flex items-center gap-1.5 text-[10px] text-slate-700 font-bold italic">
                 <Sparkles className="w-3.5 h-3.5 text-mint animate-pulse" />
-                Tap on canvas to release kinetic succussion waves
+                Tap the canvas to view an illustrative animation
               </div>
             </motion.div>
           </AnimatePresence>
@@ -458,7 +459,7 @@ export default function PotencySimulator() {
           <div className="glass-panel border-white/60 bg-white/70 p-6 rounded-3xl w-full max-w-lg self-end shadow-sm">
             <h4 className="text-xs font-bold text-[#1A2421] uppercase tracking-wider mb-6 flex items-center gap-1.5">
               <Activity className="w-4 h-4 text-mint animate-pulse" />
-              Adjust Energetic Resonance Level
+              Choose a potency designation
             </h4>
 
             {/* Custom slider tracks */}

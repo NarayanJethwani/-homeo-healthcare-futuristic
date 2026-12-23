@@ -15,7 +15,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     
     <!-- Styling -->
-    <link rel="stylesheet" href="styles.css?v=2.5.6">
+    <link rel="stylesheet" href="styles.css?v=2.6.4">
 </head>
 <body class="light-mode">
     <!-- Main App Container -->
@@ -620,6 +620,37 @@
                         </div>
                     </div>
 
+                    <div class="clinic-guide-controls">
+                        <div class="clinic-voice-controls">
+                            <span id="clinic-voice-status" aria-live="polite">Voice off</span>
+                            <button id="clinic-face-toggle" type="button" aria-expanded="false" aria-controls="clinic-face-stage">Face view</button>
+                            <label for="clinic-voice-rate">Speaking speed</label>
+                            <select id="clinic-voice-rate" aria-label="Speaking speed">
+                                <option value="0.85">Slow</option>
+                                <option value="1" selected>Natural</option>
+                                <option value="1.12">Brisk</option>
+                            </select>
+                        </div>
+                        <nav class="clinic-actions" aria-label="Clinic information">
+                            <a data-clinic-action href="/#booking" target="_blank" rel="noopener noreferrer">Book appointment</a>
+                            <a data-clinic-action href="/store" target="_blank" rel="noopener noreferrer">View care plans</a>
+                            <a data-clinic-action href="/contact-us" target="_blank" rel="noopener noreferrer">Find clinic</a>
+                        </nav>
+                    </div>
+
+                    <!-- Face-to-face preview; portrait fallback until a licensed live avatar is available. -->
+                    <section id="clinic-face-stage" class="clinic-face-stage" hidden aria-label="Lucy face view" data-state="ready">
+                        <div class="clinic-face-art">
+                            <img id="clinic-face-portrait" src="assets/lucy_guide.webp" alt="Lucy, fictional AI clinic guide" loading="lazy">
+                            <span class="clinic-face-halo" aria-hidden="true"></span>
+                        </div>
+                        <div class="clinic-face-caption">
+                            <strong>Lucy</strong>
+                            <span id="clinic-face-state" role="status" aria-live="polite">Ready</span>
+                            <small>Portrait preview · AI clinic guide</small>
+                        </div>
+                    </section>
+
                     <!-- Lucy Chat Thread -->
                     <div class="chat-thread" id="chat-thread-container">
                         <!-- Welcome message initially -->
@@ -664,13 +695,15 @@
                         <span class="voice-status-text">Listening... Speak now</span>
                     </div>
 
+                    <p class="clinic-privacy-note">Clinic questions only. Do not share personal medical details. Voice input, when supported, stays on your device; review your words before sending.</p>
+
                     <!-- Chat Input Panel -->
                     <div class="chat-input-panel">
-                        <button id="mic-btn" class="input-action-btn" title="Speak to Lucy (Speech-to-Text)">
+                        <button id="mic-btn" class="input-action-btn" title="Speak to Lucy (Speech-to-Text)" aria-label="Speak to Lucy">
                             <i class="fa-solid fa-microphone"></i>
                         </button>
                         <input type="text" id="chat-input" placeholder="Type a message or click mic to speak..." autocomplete="off">
-                        <button id="send-btn" class="send-submit-btn" title="Send Message">
+                        <button id="send-btn" class="send-submit-btn" title="Send Message" aria-label="Send message">
                             <i class="fa-solid fa-paper-plane"></i>
                         </button>
                     </div>
@@ -697,6 +730,8 @@
 
     <!-- Background Scripts -->
     <script src="knowledge_base.js?v=2.5.6"></script>
-    <script src="app.js?v=2.5.6"></script>
+    <script src="voice/mithi-pack.js?v=2.6.4"></script>
+    <script src="voice/mithi-player.js?v=2.6.4"></script>
+    <script src="app.js?v=2.6.4"></script>
 </body>
 </html>

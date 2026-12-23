@@ -55,25 +55,25 @@ export default function Hero() {
     {
       icon: <ShieldCheck className="w-5 h-5 text-mint" />,
       title: "Trusted Care",
-      desc: "25+ Years of Clinical Expertise",
+      desc: "20+ Years of Clinical Experience",
       delay: 0.5,
     },
     {
       icon: <HeartPulse className="w-5 h-5 text-aqua" />,
       title: "Personalized Treatment",
-      desc: "Deep Constitutional Mapping",
+      desc: "Detailed, Individualized Assessment",
       delay: 0.7,
     },
     {
       icon: <Sparkles className="w-5 h-5 text-lavender" />,
       title: "Holistic Healing",
-      desc: "Mind, Body & Energy Harmony",
+      desc: "Whole-Person Support & Follow-up",
       delay: 0.9,
     },
     {
       icon: <Video className="w-5 h-5 text-sky" />,
       title: "Online Consultation",
-      desc: "Global Telehealth Care",
+      desc: "Online & In-Person Consultations",
       delay: 1.1,
     },
   ];
@@ -155,8 +155,13 @@ export default function Hero() {
             variants={itemVariants}
             className="text-lg md:text-xl text-slate-700 font-semibold tracking-wide max-w-xl mb-10 leading-relaxed"
           >
-            Structured assessment, realistic expectations and compassionate follow-up—online or in person.
+            Structured assessment, realistic expectations and compassionate follow-up, online or in person.
           </motion.p>
+
+          <motion.div variants={itemVariants} className="mb-6 text-sm text-slate-700">
+            <p className="font-semibold">Dr. Narayan Jethwani · BHMS, MD (Hom.)</p>
+            <p className="mt-1">Pyramid Axis &amp; Seema Park · Baner, Pune</p>
+          </motion.div>
 
           {/* CTA Buttons */}
           <motion.div variants={itemVariants} className="flex flex-wrap items-center gap-5">
@@ -180,6 +185,10 @@ export default function Hero() {
                 Explore conditions
               </a>
             </Magnetic>
+          </motion.div>
+          <motion.div variants={itemVariants} className="mt-5 flex flex-wrap gap-4 text-sm">
+            <Link href="/store" className="font-semibold text-teal-800 underline underline-offset-4">View care plans &amp; fees</Link>
+            <Link href="/contact-us" className="font-semibold text-teal-800 underline underline-offset-4">Find a clinic</Link>
           </motion.div>
         </motion.div>
 
@@ -239,7 +248,7 @@ export default function Hero() {
             className="absolute top-12 left-10 glass-panel border-white/50 rounded-full py-1.5 px-3 flex items-center gap-1.5 shadow-[0_8px_32px_rgba(20,184,166,0.06)] z-20 text-[10px] font-bold text-slate-800"
           >
             <span className="w-1.5 h-1.5 rounded-full bg-mint breathe" />
-            Active Remedy
+            Baner, Pune
           </motion.div>
 
           <motion.div
@@ -256,7 +265,7 @@ export default function Hero() {
             className="absolute bottom-12 right-6 glass-panel border-white/50 rounded-full py-1.5 px-3 flex items-center gap-1.5 shadow-[0_8px_32px_rgba(168,85,247,0.06)] z-20 text-[10px] font-bold text-slate-800"
           >
             <span className="w-1.5 h-1.5 rounded-full bg-lavender breathe" />
-            Natural Mapping
+            Online & In-person
           </motion.div>
         </motion.div>
 

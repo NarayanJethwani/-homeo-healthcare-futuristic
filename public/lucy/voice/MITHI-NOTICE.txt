@@ -1,0 +1,6 @@
+Lucy clinic voice preview: Mithi V2 Flash (Oomni), Vaidehi synthetic persona.
+Model: https://huggingface.co/Oomni/mithi-v2-flash
+Pinned revision: 1fc0dd68496a2483508ec764d310146c41ff90be
+License: Apache 2.0. See MITHI-LICENSE.txt.
+Upstream acknowledgements: Maya2-native (Maya Research, Apache 2.0), Kokoro-82M (hexgrad, Apache 2.0), IndicBERT (AI4Bharat, MIT), misaki and espeak-ng.
+Voice files were produced from fixed public Homeo Healthcare clinic phrases. Synthetic audio, not recorded clinician speech. Review underlying speaker provenance before commercial production release.
