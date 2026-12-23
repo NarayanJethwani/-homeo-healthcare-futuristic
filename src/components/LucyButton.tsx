@@ -2,7 +2,7 @@
 import { useState, useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
-import { X, Minus, Maximize2, Minimize2, RotateCcw } from "lucide-react";
+import { X, Maximize2, Minimize2, RotateCcw } from "lucide-react";
 
 export default function LucyButton() {
   const pathname = usePathname();
@@ -22,6 +22,7 @@ export default function LucyButton() {
   useEffect(() => {
     if (isPricingRoute) {
       setIsOpen(false);
+      setHasOpened(false);
       setIsFullscreen(false);
     }
   }, [isPricingRoute]);
@@ -36,6 +37,8 @@ export default function LucyButton() {
           setIsFullscreen(!!event.data.isFullscreen);
         } else if (event.data.type === 'close-lucy') {
           setIsOpen(false);
+          setHasOpened(false);
+          setIsFullscreen(false);
         } else if (event.data.type === 'reset-assessments') {
           if (typeof window !== "undefined") {
             localStorage.removeItem('homeo_health_digital_twin_2026_v2');
@@ -53,7 +56,7 @@ export default function LucyButton() {
     if (typeof window !== "undefined") {
       (window as any).openLucyTab = (tab: string) => {
         if (!hasOpened) {
-          setIframeSrc(`/lucy/index.html?embed=true&publicGuide=true&v=2.6.0&tab=${encodeURIComponent(tab)}`);
+          setIframeSrc(`/lucy/index.html?embed=true&publicGuide=true&v=2.6.1&tab=${encodeURIComponent(tab)}`);
           setHasOpened(true);
         } else {
           const iframe = document.getElementById('lucy-iframe') as HTMLIFrameElement;
@@ -74,11 +77,12 @@ export default function LucyButton() {
   // Open iframe on demand
   const handleToggle = () => {
     if (!hasOpened) {
-      setIframeSrc("/lucy/index.html?embed=true&publicGuide=true&v=2.6.0");
+      setIframeSrc("/lucy/index.html?embed=true&publicGuide=true&v=2.6.1");
       setHasOpened(true);
     }
     if (isOpen) {
       setIsFullscreen(false);
+      setHasOpened(false);
     }
     setIsOpen(!isOpen);
   };
@@ -88,7 +92,7 @@ export default function LucyButton() {
   return (
     <>
       {/* Chat Window Frame */}
-      {hasOpened && (
+      {hasOpened && isOpen && (
         <motion.div
           initial={{ opacity: 0, scale: 0.92, y: 15 }}
           animate={{
@@ -140,14 +144,6 @@ export default function LucyButton() {
               >
                 <RotateCcw className="w-3.5 h-3.5" />
               </button>
-              {/* Minimize Button */}
-              <button
-                onClick={() => setIsOpen(false)}
-                className="w-5.5 h-5.5 rounded-md hover:bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
-                title="Minimize (Keep Chat)"
-              >
-                <Minus className="w-3.5 h-3.5" />
-              </button>
               {/* Fullscreen Button */}
               <button
                 onClick={() => setIsFullscreen(!isFullscreen)}
@@ -160,10 +156,11 @@ export default function LucyButton() {
               <button
                 onClick={() => {
                   setIsOpen(false);
+                  setHasOpened(false);
                   setIsFullscreen(false);
                 }}
                 className="w-5.5 h-5.5 rounded-md hover:bg-rose-950/40 text-slate-400 hover:text-rose-400 flex items-center justify-center transition-colors cursor-pointer"
-                title="Close"
+                title="Close and end chat" aria-label="Close and end chat"
               >
                 <X className="w-3.5 h-3.5" />
               </button>

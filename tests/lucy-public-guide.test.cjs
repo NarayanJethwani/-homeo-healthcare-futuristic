@@ -54,15 +54,16 @@ test('Marathi and Hindi directions use translated clinic answers',()=>{
   assert.match(make({lang:'mr'}).getClinicGuideReply('क्लिनिकचा पत्ता सांगा'),/पिरॅमिड/);
   assert.match(make({lang:'hi'}).getClinicGuideReply('क्लिनिक का पता बताइए'),/पिरामिड/);
 });
-test('general question uses the public same-origin secure API route',()=>{
-  const x=make(); x.generateLucyResponse('Can you explain inflammation?');
-  assert.equal(x.sent.length,1); assert.equal(x.sent[0].url,'/api/consult-ai');
-  assert.equal(x.sent[0].body.mode,'public'); assert.equal(x.sent[0].xhr.timeout,16000);
+test('public health questions do not leave the browser or route to legacy patient tools',()=>{
+  for(const question of ['Can you explain inflammation?', 'My blood report', 'What is my vitality score?']) {
+    const x=make(); x.generateLucyResponse(question);
+    assert.equal(x.sent.length,0);
+    assert.match(x.messages[0][0],/consult a qualified clinician/);
+  }
 });
-test('network error and timeout retain a clear text fallback',()=>{
-  const x=make(); x.generateLucyResponse('Can you explain inflammation?'); x.sent[0].xhr.onerror();
-  assert.match(x.messages[0][0],/temporarily unavailable/);
-  x.sent[0].xhr.ontimeout(); assert.match(x.messages[1][0],/clinic directions/);
+test('general greetings use clinic guide copy',()=>{
+  const x=make(); x.generateLucyResponse('Hello!');
+  assert.equal(x.sent.length,0); assert.match(x.messages[0][0],/clinic guide/);
 });
 test('emergency gate runs before clinic-intent shortcuts or provider requests',()=>{
   const x=make({emergency:true}); x.generateLucyResponse('I have severe chest pain; where is the clinic?');
@@ -113,4 +114,20 @@ test('face view offers an explicitly labeled portrait fallback and actual speech
   assert.match(app,/setGuideFaceState\('speaking'\)/);
   assert.match(app,/setGuideFaceState\('thinking'\)/);
   assert.match(css,/prefers-reduced-motion/);
+});
+
+test('public voice requires local recognition and deliberate transcript submission',()=>{
+  assert.match(app, /if \('processLocally' in recognition\) recognition.processLocally = true/);
+  assert.match(app, /return; \/\/ Review or edit the transcript/);
+  assert.match(app, /window.addEventListener\('pagehide'/);
+  assert.match(app, /recognition.abort\(\)/);
+  const tsx=read('src/components/LucyButton.tsx');
+  assert.match(tsx, /hasOpened && isOpen &&/);
+  assert.match(tsx, /Close and end chat/);
+});
+test('face panel maintains a compact layout with scrollable conversation',()=>{
+  const css=read('public/lucy/styles.css');
+  assert.match(css, /body.public-clinic-guide \.chat-thread \{ flex: 1 1 0; min-height: 0; overflow-y: auto/);
+  assert.match(css, /body.public-clinic-guide \.quick-chips-wrapper \{ display: none/);
+  assert.match(css, /grid-template-columns: 98px minmax\(0, 1fr\)/);
 });

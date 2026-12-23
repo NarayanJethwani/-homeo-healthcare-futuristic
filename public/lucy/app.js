@@ -249,6 +249,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function cancelSpeaking() {
         if ('speechSynthesis' in window) {
+            window.speechSynthesis.onvoiceschanged = null;
             window.speechSynthesis.cancel();
             avatarRing.classList.remove('speaking');
             setGuideFaceState('ready');
@@ -1412,6 +1413,11 @@ document.addEventListener('DOMContentLoaded', () => {
         const isVoice = lastInputWasVoice;
         lastInputWasVoice = false;
 
+        // Public clinic answers never need a queued send or external model.
+        if (publicGuide) {
+            generateLucyResponse(text, isVoice);
+            return;
+        }
         // Trigger Lucy Thinking & Response
         showTyping(true);
         setTimeout(() => {
@@ -1637,7 +1643,7 @@ document.addEventListener('DOMContentLoaded', () => {
             locations: "Homeo Healthcare: Office 404, 4th Floor, Pyramid Axis, Baner Road, behind Croma. Ramkrishna Homeopathic Consultancy: Shop 2, Seema Park, Baner Road, opposite Savata Mali Temple.",
             book: "You can request an in-person or online appointment. The clinic will confirm availability. No payment is taken here.",
             plans: "You can compare care plans and fees on the Care Plans page. Your physician confirms the appropriate plan and final fee.",
-            offline: "The AI service is temporarily unavailable. I can still help with clinic directions, appointment requests and care plans. For health concerns, please contact a qualified clinician.",
+            offline: "I can help with clinic directions, appointments and care plans. Please consult a qualified clinician for personal health questions; do not share medical reports or patient details here.",
             welcome: "Hi, I’m Lucy, Homeo Healthcare’s AI clinic guide. I can help you find directions, compare care plans, or request an appointment.",
             actions: ["Book appointment", "View care plans", "Find clinic"]
         },
@@ -1645,7 +1651,7 @@ document.addEventListener('DOMContentLoaded', () => {
             locations: "होमियो हेल्थकेयर: पिरामिड एक्सिस, कार्यालय 404, चौथी मंज़िल, क्रोमा के पीछे, बाणेर रोड। रामकृष्ण होमियोपैथिक कंसल्टेंसी: दुकान 2, सीमा पार्क, सावता माली मंदिर के सामने, बाणेर रोड।",
             book: "आप क्लिनिक या ऑनलाइन परामर्श का अनुरोध कर सकते हैं। समय की पुष्टि क्लिनिक करेगा।",
             plans: "केयर प्लान और शुल्क वेबसाइट पर देखें। अंतिम योजना और शुल्क डॉक्टर तय करेंगे।",
-            offline: "AI सेवा अभी उपलब्ध नहीं है। मैं क्लिनिक का पता, अपॉइंटमेंट और केयर प्लान खोजने में मदद कर सकती हूँ।",
+            offline: "मैं क्लिनिक का पता, अपॉइंटमेंट और केयर प्लान खोजने में मदद कर सकती हूँ। व्यक्तिगत स्वास्थ्य प्रश्नों के लिए डॉक्टर से संपर्क करें और यहाँ मेडिकल रिपोर्ट या निजी विवरण न भेजें।",
             welcome: "नमस्ते! मैं लूसी हूँ, होमियो हेल्थकेयर की एआई क्लिनिक गाइड। मैं पते, अपॉइंटमेंट और केयर प्लान खोजने में आपकी मदद कर सकती हूँ।",
             actions: ["अपॉइंटमेंट", "केयर प्लान", "क्लिनिक का पता"]
         },
@@ -1653,7 +1659,7 @@ document.addEventListener('DOMContentLoaded', () => {
             locations: "होमिओ हेल्थकेअर: पिरॅमिड ॲक्सिस, कार्यालय 404, चौथा मजला, क्रोमाच्या मागे, बाणेर रोड. रामकृष्ण होमिओपॅथिक कन्सल्टन्सी: दुकान 2, सीमा पार्क, सावता माळी मंदिरासमोर, बाणेर रोड.",
             book: "तुम्ही क्लिनिकमध्ये किंवा ऑनलाइन भेटीची विनंती करू शकता. उपलब्ध वेळ क्लिनिक निश्चित करेल.",
             plans: "केअर प्लॅन आणि शुल्क वेबसाइटवर पाहता येतील. योग्य योजना आणि अंतिम शुल्क डॉक्टर निश्चित करतील.",
-            offline: "AI सेवा सध्या उपलब्ध नाही. क्लिनिकचा पत्ता, भेटीची विनंती आणि केअर प्लॅन यासाठी मी मदत करू शकते.",
+            offline: "क्लिनिकचा पत्ता, भेटीची विनंती आणि केअर प्लॅन यासाठी मी मदत करू शकते. वैयक्तिक आरोग्य प्रश्नांसाठी डॉक्टरांचा सल्ला घ्या; येथे वैद्यकीय अहवाल किंवा खाजगी माहिती पाठवू नका.",
             welcome: "नमस्कार! मी लुसी, होमिओ हेल्थकेअरची एआय क्लिनिक मार्गदर्शिका. मी पत्ता, भेटीची वेळ आणि केअर प्लॅन शोधण्यात मदत करू शकते.",
             actions: ["भेटीची विनंती", "केअर प्लॅन", "क्लिनिकचा पत्ता"]
         }
@@ -1722,10 +1728,11 @@ document.addEventListener('DOMContentLoaded', () => {
         if (publicGuide) {
             updateClinicGuideLabels();
             const clinicReply = getClinicGuideReply(inputText);
-            if (clinicReply) {
-                appendLucyMessage(clinicReply, false);
-                return;
-            }
+            const copy = CLINIC_GUIDE_COPY[state.lang] || CLINIC_GUIDE_COPY.en;
+            const greeting = /^(hi|hello|hey|good morning|good evening|नमस्ते|नमस्कार)[!.\s]*$/i.test(inputText.trim());
+            // Public guide never routes visitor free text to a model or legacy patient tools.
+            appendLucyMessage(clinicReply || (greeting ? copy.welcome : copy.offline), false);
+            return;
         }
 
         // 3. Dialogue Routers
@@ -2157,6 +2164,8 @@ document.addEventListener('DOMContentLoaded', () => {
         utterance.lang = activeLangTag;
 
         const speakWithVoice = () => {
+            if (!state.ttsEnabled) return;
+            window.speechSynthesis.onvoiceschanged = null;
             const voices = window.speechSynthesis.getVoices();
             const localeVoices = voices.filter(v => v.lang.toLowerCase().replace('_', '-').startsWith(activeLangTag.toLowerCase()));
             let voice = (publicGuide ? localeVoices.find(v => /natural|enhanced|premium|neural/i.test(v.name)) : undefined) || localeVoices[0];
@@ -2228,6 +2237,12 @@ document.addEventListener('DOMContentLoaded', () => {
     if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
         const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
         recognition = new SpeechRecognition();
+        if (publicGuide) {
+            // Do not send microphone audio to a remote recognition service.
+            if ('processLocally' in recognition) recognition.processLocally = true;
+            else recognition = null;
+        }
+        if (recognition) {
         recognition.continuous = false;
         recognition.interimResults = false;
         const sttLangMap = {
@@ -2246,6 +2261,10 @@ document.addEventListener('DOMContentLoaded', () => {
             const transcript = event.results[0][0].transcript;
             chatInput.value = transcript;
             lastInputWasVoice = true;
+            if (publicGuide) {
+                chatInput.focus();
+                return; // Review or edit the transcript, then explicitly press Send.
+            }
             setTimeout(() => {
                 handleSendMessage();
             }, 600);
@@ -2254,6 +2273,10 @@ document.addEventListener('DOMContentLoaded', () => {
         recognition.onerror = (event) => {
             console.error("Speech Recognition Error:", event.error);
             stopListening();
+            if (publicGuide) {
+                if (event.error !== 'aborted') appendLucyMessage('On-device voice input is unavailable. Please type your clinic question instead.', false, false, false);
+                return;
+            }
             
             const lang = state.lang || 'en';
             const micErrorSpokenAlerts = {
@@ -2336,8 +2359,16 @@ document.addEventListener('DOMContentLoaded', () => {
         recognition.onend = () => {
             stopListening();
         };
-    } else {
-        micBtn.style.display = 'none'; // Hide mic if not supported
+        }
+    }
+    if (!recognition) {
+        micBtn.style.display = 'none'; // Local speech recognition (public) or general support unavailable.
+    }
+    if (publicGuide) {
+        window.addEventListener('pagehide', () => {
+            if (recognition) recognition.abort();
+            cancelSpeaking();
+        });
     }
 
     function stopListening() {
@@ -2355,7 +2386,7 @@ document.addEventListener('DOMContentLoaded', () => {
         } else {
             // Cancel speech synthesis if Lucy is currently speaking
             if ('speechSynthesis' in window) {
-                window.speechSynthesis.cancel();
+                cancelSpeaking();
             }
             // Set lang context
             const sttLangMap = {
