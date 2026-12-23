@@ -248,7 +248,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function cancelSpeaking() {
-        if (publicGuide && window.LucyIshitaPlayer) window.LucyIshitaPlayer.stop();
+        if (publicGuide && window.LucyMithiPlayer) window.LucyMithiPlayer.stop();
         if ('speechSynthesis' in window) {
             window.speechSynthesis.onvoiceschanged = null;
             window.speechSynthesis.cancel();
@@ -629,6 +629,11 @@ document.addEventListener('DOMContentLoaded', () => {
         
         if (langSelect) langSelect.value = newLang;
         if (langSelectChat) langSelectChat.value = newLang;
+        if (publicGuide && CLINIC_GUIDE_COPY[newLang]) {
+            cancelSpeaking();
+            appendLucyMessage(CLINIC_GUIDE_COPY[newLang].welcome, false);
+            return;
+        }
         
         // Auto greet in chosen language
         let greeting = "";
@@ -1910,11 +1915,12 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!publicGuide) return;
         ttsBtn.setAttribute('aria-pressed', String(state.ttsEnabled));
         ttsBtn.setAttribute('aria-label', state.ttsEnabled ? 'Mute Lucy' : 'Listen to Lucy');
-        const ishitaReady = !!window.LucyIshitaPlayer?.hasLanguage(state.lang);
-        if (voiceStatus) voiceStatus.textContent = state.ttsEnabled ? (ishitaReady ? 'Voice on · Ishita' : 'Voice on') : (ishitaReady ? 'Voice off · Ishita' : 'Voice off');
+        const mithiReady = !!window.LucyMithiPlayer?.hasLanguage(state.lang);
+        const label = mithiReady ? ' · ' + window.LucyMithiPlayer.voiceName : '';
+        if (voiceStatus) voiceStatus.textContent = (state.ttsEnabled ? 'Voice on' : 'Voice off') + label;
         ttsBtn.classList.toggle('active', state.ttsEnabled);
         ttsBtn.innerHTML = state.ttsEnabled ? '<i class="fa-solid fa-volume-high"></i>' : '<i class="fa-solid fa-volume-xmark"></i>';
-        ttsBtn.disabled = !ishitaReady && !('speechSynthesis' in window);
+        ttsBtn.disabled = !mithiReady && !('speechSynthesis' in window);
         if (ttsBtn.disabled) {
             if (voiceStatus) voiceStatus.textContent = 'Text only';
         }
@@ -1925,6 +1931,7 @@ document.addEventListener('DOMContentLoaded', () => {
         document.querySelectorAll('[data-clinic-action]').forEach((link, i) => {
             if (copy.actions[i]) link.textContent = copy.actions[i];
         });
+        syncGuideVoiceUI();
     }
     ttsBtn.addEventListener('click', () => {
         state.ttsEnabled = !state.ttsEnabled;
@@ -2149,14 +2156,15 @@ document.addEventListener('DOMContentLoaded', () => {
     function speakText(text, onStartCallback, useBrowserOnly = false) {
         if (!state.ttsEnabled) return;
 
-        // Static, first-party audio only. No visitor text is sent to Sarvam.
-        if (publicGuide && !useBrowserOnly && window.LucyIshitaPlayer) {
+        // Static, first-party audio only. No visitor text is sent to an external model.
+        if (publicGuide && !useBrowserOnly && window.LucyMithiPlayer) {
             if ('speechSynthesis' in window) {
                 window.speechSynthesis.onvoiceschanged = null;
                 window.speechSynthesis.cancel();
             }
-            if (window.LucyIshitaPlayer.speak(text, state.lang, guideVoiceRate, {
+            if (window.LucyMithiPlayer.speak(text, state.lang, guideVoiceRate, {
                 onStart() {
+                    if (voiceStatus && state.ttsEnabled) voiceStatus.textContent = 'Voice on · ' + window.LucyMithiPlayer.voiceName;
                     avatarRing.classList.add('speaking');
                     setGuideFaceState('speaking');
                     if (onStartCallback) onStartCallback();
@@ -2165,8 +2173,12 @@ document.addEventListener('DOMContentLoaded', () => {
                     avatarRing.classList.remove('speaking');
                     setGuideFaceState('ready');
                 },
-                onError() { if (state.ttsEnabled) speakText(text, onStartCallback, true); }
+                onError() {
+                    if (voiceStatus && state.ttsEnabled) voiceStatus.textContent = 'Voice on · Device';
+                    if (state.ttsEnabled) speakText(text, onStartCallback, true);
+                }
             })) return;
+            if (voiceStatus && state.ttsEnabled) voiceStatus.textContent = 'Voice on · Device';
         }
         if (!('speechSynthesis' in window)) return;
 
